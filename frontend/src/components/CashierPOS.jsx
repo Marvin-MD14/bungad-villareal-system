@@ -6,15 +6,32 @@ import {
   Printer, Loader2, AlertCircle, User,
   ChevronDown, ChevronRight, Tag, UserPlus,
   Mail, Phone, MapPin, Calendar, Gift, Star,
-  Maximize2, Minimize2,
+  Maximize2, Minimize2, LogOut, FileText, History,
 } from 'lucide-react';
 import CustomerRewardsPanel from './CustomerRewardsPanel';
 import CustomerTierBadge from './CustomerTierBadge';
 import BusinessPicker from './BusinessPicker';
+import ReceiptModal from './ReceiptModal';
+import ReportsPage from './ReportsPage';
 import { newIdempotencyKey, getActiveBusinessSlug, setActiveBusiness, getGrantedBusinesses } from '../utils/session';
 import { api } from '../utils/api';
 
 const records = (response) => response.data.results || response.data;
+
+// POS comment: birthday celebrants get an automatic discount. Change the rate here.
+const BIRTHDAY_DISCOUNT_RATE = 10; // percent
+
+// POS comment: "Mode of Payment - Cash - QR - Card"
+const PAYMENT_METHODS = ['CASH', 'QR', 'CARD'];
+
+// true when the customer's birthday (month + day) is today
+const isBirthdayToday = (birthDate) => {
+  if (!birthDate) return false;
+  const now = new Date();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return String(birthDate).slice(5, 10) === `${mm}-${dd}`;
+};
 
 
 // ============ CUSTOMER INFO MODAL COMPONENT ============
@@ -28,6 +45,7 @@ function CustomerInfoModal({ isOpen, onClose, onSubmit, isDarkMode }) {
     phone_number: '',
     email: '',
     gender: 'Female',
+    birth_date: '',
   });
   const [saving, setSaving] = useState(false);
 
@@ -43,6 +61,7 @@ function CustomerInfoModal({ isOpen, onClose, onSubmit, isDarkMode }) {
         phone_number: '',
         email: '',
         gender: 'Female',
+        birth_date: '',
       });
     }
   }, [isOpen]);
@@ -161,6 +180,21 @@ function CustomerInfoModal({ isOpen, onClose, onSubmit, isDarkMode }) {
                 <option value="Male">Male</option>
               </select>
             </div>
+          </div>
+
+          {/* Birthday (POS comment: birthday rewards / discount) */}
+          <div>
+            <label className={`block text-[10px] font-bold uppercase mb-1 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              <Gift size={10} className="inline mr-1" />
+              Birthday (for birthday discount)
+            </label>
+            <input
+              type="date"
+              max={new Date().toISOString().slice(0, 10)}
+              value={form.birth_date}
+              onChange={(e) => handleChange('birth_date', e.target.value)}
+              className={`${input} w-full rounded-lg border p-2 text-xs outline-none focus:border-cyan-500`}
+            />
           </div>
 
           {/* Address */}
@@ -309,6 +343,9 @@ export default function CashierPOS({
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [customerId, setCustomerId] = useState('');
+  const [customerQuery, setCustomerQuery] = useState('');        // auto-search box text
+  const [showCustomerList, setShowCustomerList] = useState(false);
+  const [discountRemarks, setDiscountRemarks] = useState('');     // e.g. "Gift Certificate GC-1001"
   const [customers, setCustomers] = useState([]);
   const [walkinName, setWalkinName] = useState('');
   const [selectedRewards, setSelectedRewards] = useState([]);
@@ -329,6 +366,7 @@ export default function CashierPOS({
 
   // Customer Info Modal States
   const [showCustomerInfoModal, setShowCustomerInfoModal] = useState(false);
+  const [showReports, setShowReports] = useState(false);
   // (was `pendingCustomerData` — written on save/close but never read; the
   //  selected customer is carried by `customerId`.)
   const [showRewardNotification, setShowRewardNotification] = useState(false);
@@ -432,7 +470,7 @@ export default function CashierPOS({
   useEffect(() => {
     const handleKey = (e) => {
       // ✅ Huwag i-trigger ang shortcuts kapag bukas ang modal
-      if (showCustomerInfoModal || showRewardNotification || showReceipt) return;
+      if (showCustomerInfoModal || showRewardNotification || showReceipt || showReports) return;
 
       if (e.key === 'F2') { e.preventDefault(); searchRef.current?.focus(); }
       if (e.key === 'F4') {
@@ -448,7 +486,7 @@ export default function CashierPOS({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [cart.length, showCustomerInfoModal, showRewardNotification, showReceipt, isFullScreen]);
+  }, [cart.length, showCustomerInfoModal, showRewardNotification, showReceipt, showReports, isFullScreen]);
 
   // ============ COMPUTED VALUES ============
   const currentItems = useMemo(() => {
@@ -496,9 +534,16 @@ export default function CashierPOS({
     [subtotal, tierDiscountRate]
   );
 
+  const selectedCustomerRecord = customers.find((c) => String(c.id) === String(customerId));
+  const isBirthday = isBirthdayToday(selectedCustomerRecord?.birth_date);
+  const birthdayDiscountAmount = useMemo(
+    () => (isBirthday ? (subtotal * BIRTHDAY_DISCOUNT_RATE) / 100 : 0),
+    [isBirthday, subtotal]
+  );
+
   const total = useMemo(
-    () => Math.max(0, subtotal - Number(discount || 0) - tierDiscountAmount),
-    [subtotal, discount, tierDiscountAmount]
+    () => Math.max(0, subtotal - Number(discount || 0) - tierDiscountAmount - birthdayDiscountAmount),
+    [subtotal, discount, tierDiscountAmount, birthdayDiscountAmount]
   );
 
   const change = useMemo(
@@ -545,7 +590,7 @@ export default function CashierPOS({
       confirmButtonText: 'Yes, clear it',
     }).then((result) => {
       if (result.isConfirmed) {
-        setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId('');
+        setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setCustomerQuery(''); setDiscountRemarks('');
         setWalkinName(''); setSelectedRewards([]); setTierDiscountRate(0);
       }
     });
@@ -566,7 +611,7 @@ export default function CashierPOS({
       timestamp: new Date().toISOString(),
     };
     setHeldTransactions([...heldTransactions, held]);
-    setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId('');
+    setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setCustomerQuery(''); setDiscountRemarks('');
     setWalkinName(''); setSelectedRewards([]); setTierDiscountRate(0);
     Swal.fire({
       icon: 'success',
@@ -621,6 +666,83 @@ export default function CashierPOS({
     }
   };
 
+  // ============ PREVIOUS PURCHASE (auto-add, with confirmation) ============
+  // POS comment: "History of Purchase and Auto Add in POS for next session with
+  // confirmation of adding the previous purchase".
+  const offerPreviousPurchase = async (custId, manual = false) => {
+    const escapeHtml = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    try {
+      const res = await api.get(`/clients/${custId}/transactions/`);
+      const history = (Array.isArray(res.data) ? res.data : res.data.results || [])
+        .filter((t) => t.status === 'PAID' && (t.items || []).length > 0)
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      const last = history[0];
+      if (!last) {
+        if (manual) Swal.fire({ icon: 'info', title: 'No previous purchase', text: 'This customer has no recorded purchase yet.' });
+        return;
+      }
+
+      // Match each old line to what is sold today (the price may have changed).
+      const lookup = [['VSS', catalog.vss_services], ['VREAL', catalog.vreal_products], ['BB', catalog.bb_products]];
+      const nameOf = (x) => String(x.description || x.product || x.product_name || '').trim().toLowerCase();
+      const found = [];
+      const missing = [];
+      last.items.forEach((ti) => {
+        const wanted = String(ti.description || ti.service_name || ti.product_name || '').trim().toLowerCase();
+        let hit = null;
+        for (const [tab, list] of lookup) {
+          const m = (list || []).find((x) => nameOf(x) === wanted);
+          if (m) { hit = { tab, m }; break; }
+        }
+        if (hit) {
+          found.push({
+            item_type: hit.tab,
+            catalogId: hit.m.id,
+            description: hit.m.description || hit.m.product || hit.m.product_name,
+            price: Number(hit.m.price || 0),
+            quantity: Number(ti.quantity) || 1,
+          });
+        } else {
+          missing.push(ti.description || 'item');
+        }
+      });
+      if (found.length === 0) {
+        if (manual) Swal.fire({ icon: 'info', title: 'Nothing to add', text: 'The items from the last visit are not in this branch catalog anymore.' });
+        return;
+      }
+
+      const rows = found
+        .map((f) => `<tr><td style="text-align:left">${f.quantity}× ${escapeHtml(f.description)}</td><td style="text-align:right">₱${(f.price * f.quantity).toFixed(2)}</td></tr>`)
+        .join('');
+      const result = await Swal.fire({
+        icon: 'question',
+        title: 'Add previous purchase?',
+        html: `<div style="font-size:12px;text-align:left">
+                 <p style="margin-bottom:6px">Last visit: <b>${new Date(last.created_at).toLocaleDateString()}</b></p>
+                 <table style="width:100%;font-size:12px">${rows}</table>
+                 ${missing.length ? `<p style="margin-top:8px;color:#b45309">Not available anymore: ${missing.map(escapeHtml).join(', ')}</p>` : ''}
+               </div>`,
+        showCancelButton: true,
+        confirmButtonText: 'Yes, add to cart',
+        cancelButtonText: 'No, start fresh',
+      });
+      if (!result.isConfirmed) return;
+
+      setCart((prev) => {
+        const next = [...prev];
+        found.forEach((f) => {
+          const i = next.findIndex((c) => c.item_type === f.item_type && c.catalogId === f.catalogId);
+          if (i >= 0) next[i] = { ...next[i], quantity: next[i].quantity + f.quantity };
+          else next.push(f);
+        });
+        return next;
+      });
+    } catch (error) {
+      console.warn('Could not load purchase history:', error);
+      if (manual) Swal.fire({ icon: 'error', title: 'Could not load history', text: error.response?.data?.detail || 'Try again.' });
+    }
+  };
+
   // ============ SAVE CUSTOMER INFO & CONTINUE SALE ============
   const handleSaveCustomerInfo = async (formData) => {
     try {
@@ -630,6 +752,7 @@ export default function CashierPOS({
         first_name: formData.first_name,
         last_name: formData.last_name || 'Walk-in',
         age: formData.age ? parseInt(formData.age) : null,
+        birth_date: formData.birth_date || null,
         address: formData.address || '',
         phone_number: formData.phone_number || '',
         email: formData.email || '',
@@ -679,12 +802,16 @@ export default function CashierPOS({
         branch: branch.id,
         customer: finalCustomerId || null,
         customer_name: customerName || '',
-        discount: Number(discount || 0),
+        discount: Number(discount || 0) + Number(birthdayDiscountAmount.toFixed(2)),
         amount_paid: Number(amountPaid || 0),
         reward_ids: selectedRewards,
         apply_tier_discount: true,
         items,
-        notes: `Payment: ${paymentMethod}`,
+        notes: [
+          `Payment: ${paymentMethod}`,
+          isBirthday ? `Birthday discount ${BIRTHDAY_DISCOUNT_RATE}%` : '',
+          discountRemarks.trim() ? `Discount remarks: ${discountRemarks.trim()}` : '',
+        ].filter(Boolean).join(' | '),
       };
 
       // Include business_id for company-wide role users
@@ -703,6 +830,8 @@ export default function CashierPOS({
         items: [...cart],
         subtotal,
         tierDiscount: tierDiscountAmount,
+        birthdayDiscount: birthdayDiscountAmount,
+        discountRemarks: discountRemarks.trim(),
         discount: Number(discount || 0),
         total,
         amountPaid: Number(amountPaid || 0),
@@ -716,7 +845,7 @@ export default function CashierPOS({
       setShowReceipt(true);
       saleKeyRef.current = '';
 
-      setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId('');
+      setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setCustomerQuery(''); setDiscountRemarks('');
       setWalkinName(''); setSelectedRewards([]); setTierDiscountRate(0);
       setPaymentMethod('CASH');
 
@@ -831,6 +960,13 @@ export default function CashierPOS({
             <span className="text-slate-400 mr-1.5">{formattedDate}</span>
             <span className="text-cyan-600 font-semibold">{formattedTime}</span>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowReports(true)}
+            className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg flex items-center gap-1"
+          >
+            <FileText size={14} /> Reports
+          </button>
           {heldTransactions.length > 0 && (
             <button
               onClick={() => {
@@ -864,6 +1000,21 @@ export default function CashierPOS({
           >
             {isFullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
+          {onExitPOS && (
+            <button
+              type="button"
+              onClick={() => onExitPOS()}
+              title="Log out"
+              aria-label="Log out"
+              className={`h-9 px-3 shrink-0 flex items-center gap-1.5 rounded-lg border text-xs font-bold transition-all ${
+                isDarkMode
+                  ? 'bg-slate-700 border-slate-600 text-rose-400 hover:bg-slate-600'
+                  : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+              }`}
+            >
+              <LogOut size={14} /> Logout
+            </button>
+          )}
         </div>
       </div>
 
@@ -991,29 +1142,86 @@ export default function CashierPOS({
             </div>
           )}
 
-          {/* Customer Selector */}
+          {/* Customer auto-search (POS comment: not a drop box, auto-search instead) */}
           <div className="relative mb-2 shrink-0">
-            <User size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 z-10" />
-            <select
-              value={customerId}
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 z-10" />
+            <input
+              type="text"
+              value={customerId ? (selectedCustomerRecord?.full_name || `${selectedCustomerRecord?.first_name || ''} ${selectedCustomerRecord?.last_name || ''}`.trim()) : customerQuery}
+              placeholder={customerId ? '' : '👤 Search customer — name, phone or email (blank = Walk-in)'}
               onChange={(e) => {
-                setCustomerId(e.target.value);
-                if (e.target.value) {
-                  setWalkinName('');
-                  checkCustomerRewards(e.target.value);
-                }
+                setCustomerQuery(e.target.value);
+                setShowCustomerList(true);
+                if (customerId) { setCustomerId(''); setSelectedRewards([]); setTierDiscountRate(0); }
               }}
-              className={`${input} w-full pl-8 pr-2 rounded-lg border p-2 text-xs`}
-            >
-              <option value="">👤 Walk-in Customer</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.full_name || `${c.first_name} ${c.last_name}`}
-                  {c.loyalty_tier && c.loyalty_tier !== 'BRONZE' ? ` (${c.loyalty_tier})` : ''}
-                </option>
-              ))}
-            </select>
+              onFocus={() => setShowCustomerList(true)}
+              onBlur={() => setTimeout(() => setShowCustomerList(false), 150)}
+              className={`${input} w-full pl-8 pr-8 rounded-lg border p-2 text-xs`}
+            />
+            {(customerQuery || customerId) && (
+              <button
+                type="button"
+                title="Clear customer (Walk-in)"
+                onClick={() => { setCustomerQuery(''); setCustomerId(''); setSelectedRewards([]); setTierDiscountRate(0); }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 z-10"
+              >
+                <X size={14} />
+              </button>
+            )}
+            {showCustomerList && !customerId && customerQuery.trim().length > 0 && (
+              <div className={`absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto rounded-lg border shadow-xl ${isDarkMode ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-200'}`}>
+                {(() => {
+                  const q = customerQuery.trim().toLowerCase();
+                  const matches = customers
+                    .filter((c) => {
+                      const name = (c.full_name || `${c.first_name} ${c.last_name}`).toLowerCase();
+                      return name.includes(q) || String(c.phone_number || '').includes(q) || String(c.email || '').toLowerCase().includes(q);
+                    })
+                    .slice(0, 8);
+                  if (matches.length === 0) {
+                    return <p className="px-3 py-2 text-[11px] text-slate-400 italic">No match — continue as walk-in or add a new customer.</p>;
+                  }
+                  return matches.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setCustomerId(String(c.id));
+                        setCustomerQuery(c.full_name || `${c.first_name} ${c.last_name}`);
+                        setWalkinName('');
+                        setShowCustomerList(false);
+                        checkCustomerRewards(String(c.id));
+                        offerPreviousPurchase(String(c.id));
+                      }}
+                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 ${isDarkMode ? 'hover:bg-slate-700' : 'hover:bg-cyan-50'}`}
+                    >
+                      <span className="font-semibold truncate">{c.full_name || `${c.first_name} ${c.last_name}`}</span>
+                      <span className="text-[10px] text-slate-400 shrink-0">
+                        {c.phone_number || ''}{c.loyalty_tier && c.loyalty_tier !== 'BRONZE' ? ` · ${c.loyalty_tier}` : ''}
+                      </span>
+                    </button>
+                  ));
+                })()}
+              </div>
+            )}
           </div>
+
+          {isBirthday && (
+            <div className="mb-2 shrink-0 rounded-lg bg-pink-50 border border-pink-200 text-pink-700 text-[11px] font-bold px-3 py-1.5">
+              🎂 Happy Birthday! {BIRTHDAY_DISCOUNT_RATE}% birthday discount applied automatically.
+            </div>
+          )}
+
+          {customerId && (
+            <button
+              type="button"
+              onClick={() => offerPreviousPurchase(customerId, true)}
+              className="mb-2 shrink-0 w-full py-1.5 rounded-lg border border-cyan-200 bg-cyan-50 hover:bg-cyan-100 text-cyan-700 text-[11px] font-bold flex items-center justify-center gap-1"
+            >
+              <History size={12} /> Add previous purchase
+            </button>
+          )}
 
           {/* Walk-in Name (for rewards tracking) */}
           {!customerId && (
@@ -1156,6 +1364,19 @@ export default function CashierPOS({
                 />
               </div>
             </div>
+            <input
+              type="text"
+              value={discountRemarks}
+              onChange={(e) => setDiscountRemarks(e.target.value)}
+              placeholder="Discount remarks (e.g. Gift Certificate GC-1001)"
+              className={`${input} w-full rounded border py-1 px-2 text-[11px]`}
+            />
+            {birthdayDiscountAmount > 0 && (
+              <div className="flex justify-between text-xs text-pink-600 font-semibold">
+                <span>🎂 Birthday Discount ({BIRTHDAY_DISCOUNT_RATE}%)</span>
+                <span>-₱{birthdayDiscountAmount.toFixed(2)}</span>
+              </div>
+            )}
 
             <div className={`rounded-xl p-3 ${
               isDarkMode
@@ -1225,8 +1446,8 @@ export default function CashierPOS({
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-1">
-              {['CASH', 'GCASH', 'CARD', 'FP'].map((method) => (
+            <div className="grid grid-cols-3 gap-1">
+              {PAYMENT_METHODS.map((method) => (
                 <button
                   key={method}
                   onClick={() => setPaymentMethod(method)}
@@ -1286,118 +1507,13 @@ export default function CashierPOS({
         isDarkMode={isDarkMode}
       />
 
-      {/* RECEIPT MODAL */}
+      {/* RECEIPT (split per business + customer feedback) */}
       {showReceipt && lastReceipt && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6 font-mono text-sm text-slate-800">
-              <div className="text-center border-b-2 border-dashed pb-3 mb-3">
-                <h1 className="text-xl font-bold">BUNGAD VILLAREAL</h1>
-                <p className="text-xs">{lastReceipt.branch.name}</p>
-                <p className="text-xs">{lastReceipt.branch.typeDisplay}</p>
-                <p className="text-xs mt-1">Thank you! Please come again!</p>
-              </div>
-
-              <div className="text-xs mb-3">
-                <div className="flex justify-between">
-                  <span>Transaction #:</span>
-                  <span className="font-bold">{lastReceipt.transaction.transaction_number}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Date:</span>
-                  <span>{new Date(lastReceipt.timestamp).toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Cashier:</span>
-                  <span>{lastReceipt.cashier.username}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Customer:</span>
-                  <span className="font-bold">{lastReceipt.customerName || 'Walk-in Customer'}</span>
-                </div>
-                {lastReceipt.transaction.customer_tier_at_purchase && (
-                  <div className="flex justify-between">
-                    <span>Tier:</span>
-                    <span className="font-bold">{lastReceipt.transaction.customer_tier_at_purchase}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="border-t border-b border-dashed py-2 mb-3">
-                {lastReceipt.items.map((item, idx) => (
-                  <div key={idx} className="flex justify-between text-xs mb-1">
-                    <span className="flex-1">{item.quantity}× {item.description}</span>
-                    <span className="font-bold">₱{(Number(item.price) * item.quantity).toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span>Subtotal:</span>
-                  <span>₱{lastReceipt.subtotal.toFixed(2)}</span>
-                </div>
-                {lastReceipt.tierDiscount > 0 && (
-                  <div className="flex justify-between text-emerald-600">
-                    <span>Tier Discount:</span>
-                    <span>-₱{lastReceipt.tierDiscount.toFixed(2)}</span>
-                  </div>
-                )}
-                {lastReceipt.discount > 0 && (
-                  <div className="flex justify-between">
-                    <span>Discount:</span>
-                    <span>-₱{lastReceipt.discount.toFixed(2)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between font-bold text-base border-t pt-1">
-                  <span>TOTAL:</span>
-                  <span>₱{lastReceipt.total.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Cash:</span>
-                  <span>₱{lastReceipt.amountPaid.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Change:</span>
-                  <span>₱{lastReceipt.change.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Payment:</span>
-                  <span>{lastReceipt.paymentMethod}</span>
-                </div>
-              </div>
-
-              {lastReceipt.transaction.points_earned > 0 && (
-                <div className="mt-3 pt-3 border-t border-dashed text-center">
-                  <p className="text-xs font-bold text-emerald-600">
-                    ⭐ You earned {Number(lastReceipt.transaction.points_earned).toFixed(0)} points!
-                  </p>
-                </div>
-              )}
-
-              <div className="text-center mt-4 pt-3 border-t border-dashed">
-                <p className="text-xs">*** Thank you! ***</p>
-                <p className="text-[10px] mt-1">This serves as an official receipt.</p>
-              </div>
-
-              <div className="flex gap-2 mt-4">
-                <button
-                  onClick={() => window.print()}
-                  className="flex-1 py-2 bg-slate-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2"
-                >
-                  <Printer size={14} /> Print
-                </button>
-                <button
-                  onClick={() => setShowReceipt(false)}
-                  className="flex-1 py-2 bg-cyan-600 text-white rounded-lg text-xs font-bold"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ReceiptModal receipt={lastReceipt} onClose={() => setShowReceipt(false)} />
       )}
+
+      {/* DAILY SETTLEMENT / TRANSACTION HISTORY */}
+      {showReports && <ReportsPage isDarkMode={isDarkMode} onClose={() => setShowReports(false)} />}
     </div>
   );
 }

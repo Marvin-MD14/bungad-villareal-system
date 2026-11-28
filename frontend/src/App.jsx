@@ -1,14 +1,20 @@
-import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
+import { Routes, Route, Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import CrudTable from './components/CrudTable';
 import SalesPage from './components/SalesPage';
 import ClientsPage from './components/ClientsPage';
 import AdministrationPage from './components/AdministrationPage';
 import CashierPOS from './components/CashierPOS';
+import ReportsPage from './components/ReportsPage';
 import CustomersRewardsPage from './components/CustomersRewardsPage';
 import DocumentationPage from './components/DocumentationPage';
 import AvailabilityMatrixPage from './components/AvailabilityMatrixPage';
 import BusinessContextBadge from './components/BusinessContextBadge';
 import LandingPage from './components/LandingPage';
+import EmployeePortal from './components/EmployeePortal';
+import {
+  normalizeRole, homeForRole, landingAfterLogin, canVisit,
+  loginPathFor, isPortalLoginPath,
+} from './utils/portals';
 import {
   applyBusinessHeader, getActiveBusinessSlug, getGrantedBusinesses,
   rememberBusinesses, forgetBusinessContext, setActiveBusiness,
@@ -31,7 +37,7 @@ import {
   CreditCard, ShoppingBag, Scissors,
   Crown, BookOpen, Building2,
   Wallet, Users2, TrendingDown, Clock as ClockIcon, Activity as ActivityIcon,
-  Maximize2, Minimize2, Home, Sparkles,
+  Maximize2, Minimize2, Home, Sparkles, FileText,
 } from 'lucide-react';
 
 // ============ VILLAREAL BRAND COLORS (from logo) ============
@@ -333,12 +339,13 @@ function RadialMetric({ label, value, display, color, isDarkMode }) {
 }
 
 // ============ SIDEBAR COMPONENT ============
-function Sidebar({ sidebarCollapsed, setActiveTab, activeTab, currentUserRole, isDarkMode, toggleDarkMode, onLogout, capabilitiesTick: _tick }) {
+function Sidebar({ sidebarCollapsed, setActiveTab, activeTab, currentUserRole, isDarkMode, toggleDarkMode, onLogout, onOpenEmployeePortal, capabilitiesTick: _tick }) {
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: <Activity size={16} /> },
     { id: 'sales', label: 'Sales & POS', icon: <CreditCard size={16} /> },
     { id: 'clients', label: 'Clients', icon: <Users size={16} /> },
     { id: 'customer_rewards', label: 'Customer Rewards', icon: <Crown size={16} /> },
+    { id: 'reports', label: 'Reports', icon: <FileText size={16} /> },
     { id: 'administration', label: 'Administration', icon: <Settings size={16} /> },
     { id: 'users', label: 'User Profiling', icon: <Users size={16} /> },
     { id: 'rooms', label: 'Room Status', icon: <DoorOpen size={16} /> },
@@ -346,7 +353,10 @@ function Sidebar({ sidebarCollapsed, setActiveTab, activeTab, currentUserRole, i
     { id: 'catalog_availability', label: 'Availability Matrix', icon: <Layers size={16} /> },
     { id: 'audit_controls', label: 'Audit Logs', icon: <ShieldAlert size={16} /> },
     { id: 'documentation', label: 'Documentation', icon: <BookOpen size={16} /> },
-  ].filter((item) => canAccess(currentUserRole, item.id === 'audit_controls' ? 'audit' : item.id === 'catalog_availability' ? 'catalog' : item.id));
+  ]
+    // POS comment: room status / check-in is not available to the cashier.
+    .filter((item) => !(item.id === 'rooms' && isCashierRole(currentUserRole)))
+    .filter((item) => canAccess(currentUserRole, item.id === 'audit_controls' ? 'audit' : item.id === 'catalog_availability' ? 'catalog' : item.id === 'reports' ? 'sales' : item.id));
 
   const productMenus = [
     { path: '/catalog/services', label: 'Services', icon: <Scissors size={14} /> },
@@ -396,6 +406,15 @@ function Sidebar({ sidebarCollapsed, setActiveTab, activeTab, currentUserRole, i
               {!sidebarCollapsed && <span>{item.label}</span>}
             </button>
           ))}
+          {onOpenEmployeePortal && (
+            <button
+              onClick={onOpenEmployeePortal}
+              className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center' : 'space-x-3'} px-4 py-2.5 text-xs font-semibold uppercase tracking-wider rounded-xl transition-all duration-200 ${isDarkMode ? 'text-purple-300 hover:text-white hover:bg-purple-800/30' : 'text-purple-300 hover:text-white hover:bg-purple-800/50'}`}
+            >
+              <UserCheck size={16} />
+              {!sidebarCollapsed && <span>My Attendance</span>}
+            </button>
+          )}
         </nav>
       </div>
 
@@ -422,6 +441,11 @@ function Sidebar({ sidebarCollapsed, setActiveTab, activeTab, currentUserRole, i
 
 // ============ MAIN APP COMPONENT ============
 export default function App() {
+  // <BrowserRouter> now wraps <App /> in main.jsx so the login pages and the
+  // protected pages share one router (see utils/portals.js for the URL map).
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [isDarkMode, setIsDarkMode] = useState(() => {
     const saved = localStorage.getItem('darkMode');
     return saved ? JSON.parse(saved) : false;
@@ -485,7 +509,7 @@ export default function App() {
       customer_rewards: 'Customer Rewards', administration: 'Administration',
       users: 'User Management', rooms: 'Room Status', inventory: 'Inventory',
       audit_controls: 'Audit Logs', documentation: 'Documentation',
-      catalog_availability: 'Availability Matrix',
+      catalog_availability: 'Availability Matrix', reports: 'Reports',
     };
     const page = pageLabels[activeTab] || 'Dashboard';
     const biz = activeBusinessName ? ` - ${activeBusinessName}` : '';
@@ -510,11 +534,14 @@ export default function App() {
   };
 
   useEffect(() => {
-    const capability = activeTab === 'audit_controls' ? 'audit' : activeTab;
+    const capability = activeTab === 'audit_controls' ? 'audit' : activeTab === 'reports' ? 'sales' : activeTab;
+    // The standalone POS (/pos) pins the 'sales' tab itself; skipping it here
+    // stops the two effects from flip-flopping while capabilities are loading.
+    if (location.pathname.startsWith('/pos')) return;
     if (activeTab !== 'dashboard' && !canAccess(currentUserRole, capability)) {
       setActiveTab('dashboard');
     }
-  }, [activeTab, currentUserRole]);
+  }, [activeTab, currentUserRole, location.pathname]);
 
   // ============ FULLSCREEN STATE SYNC ============
   useEffect(() => {
@@ -990,16 +1017,30 @@ export default function App() {
     setCurrentUserRole(data.user.role);
 
     const roleCode = normalizeRoleCode(data.user.role_code || data.user.role || '');
-    if (roleCode === 'CASHIER') {
+    // The URL the person logged in from decides where they land
+    // (/cashierportal/login -> /pos, /employee-portal/login -> /employee-portal, ...).
+    // The route guard below performs the redirect once isLoggedIn flips to true.
+    const landing = landingAfterLogin(roleCode, window.location.pathname);
+
+    if (landing === '/pos') {
       setActiveTab('sales');
       setIsPOSFullScreen(true);
       requestBrowserFullScreen();
     } else {
-      setActiveTab('dashboard');
+      setActiveTab(roleCode === 'STAFF' ? 'rooms' : 'dashboard');
     }
 
-    triggerSweetAlert('success', 'Welcome Back!', `Successfully logged in as ${data.user.username}.`);
+    // The welcome pop-up lives in the dashboard layout, so only raise it there.
+    if (['/admin', '/owner', '/dashboard'].includes(landing)) {
+      triggerSweetAlert('success', 'Welcome Back!', `Successfully logged in as ${data.user.username}.`);
+    }
   };
+
+  // The standalone POS (/pos) always runs on the 'sales' tab, otherwise the
+  // "leave full-screen when the tab isn't sales" effect would fight the toggle.
+  useEffect(() => {
+    if (location.pathname.startsWith('/pos') && activeTab !== 'sales') setActiveTab('sales');
+  }, [location.pathname, activeTab]);
 
   const handleLogout = async () => {
     await exitBrowserFullScreen();
@@ -1353,8 +1394,56 @@ export default function App() {
   const totalAuditPages = Math.ceil(filteredAudits.length / entriesPerPage) || 1;
   const paginatedAudits = filteredAudits.slice((auditPage - 1) * entriesPerPage, auditPage * entriesPerPage);
 
+  // ============ ROUTE GUARDS (URL <-> role) ============
+  const path = location.pathname;
+
   if (!isLoggedIn) {
+    // Typing a protected URL while signed out sends you to *that* area's login.
+    const toLogin = loginPathFor(path);
+    if (toLogin && path !== toLogin) return <Navigate to={toLogin} replace />;
+    // "/" is the marketing page; every other unknown URL -> main login.
+    if (path !== '/' && !isPortalLoginPath(path) && !toLogin) return <Navigate to="/login" replace />;
     return <LandingPage onLoginSuccess={handleLandingLoginSuccess} />;
+  }
+
+  const sessionRole = normalizeRole(currentUser.role_code || currentUserRole);
+  const homePath = homeForRole(sessionRole);
+
+  // Already signed in but opened "/" or a login URL -> straight to where they belong.
+  if (path === '/' || isPortalLoginPath(path)) {
+    const target = landingAfterLogin(sessionRole, path);
+    return <Navigate to={canVisit(sessionRole, target) ? target : homePath} replace />;
+  }
+  // Signed in but opened an area that is not theirs -> back to their own home.
+  if (!canVisit(sessionRole, path)) return <Navigate to={homePath} replace />;
+
+  // ---- /pos : cashier process. Full page, NO sidebar, NO header. ----
+  if (path === '/pos' || path.startsWith('/pos/')) {
+    return (
+      <div className={`h-screen w-screen overflow-hidden ${isDarkMode ? 'bg-slate-950 text-slate-200' : 'bg-gradient-to-br from-purple-50 to-purple-100 text-slate-700'} font-sans flex flex-col`}>
+        <CashierPOS
+          isDarkMode={isDarkMode}
+          isFullScreen={isPOSFullScreen}
+          onToggleFullScreen={togglePOSFullScreen}
+          onExitPOS={handleLogout}
+        />
+      </div>
+    );
+  }
+
+  // ---- /employee-portal : the person's own attendance & records. ----
+  if (path.startsWith('/employee-portal')) {
+    return (
+      <EmployeePortal
+        api={api}
+        isDarkMode={isDarkMode}
+        currentUser={currentUser}
+        activeBusinessName={activeBusinessName}
+        backLabel={sessionRole === 'CASHIER' ? 'Back to POS' : 'Back to Dashboard'}
+        onBack={() => navigate(homePath)}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   const myRoleCode = String(
@@ -1368,7 +1457,7 @@ export default function App() {
   const isBusinessScoped = !isCompanyWide && myRoleCode !== '';
 
   return (
-    <BrowserRouter>
+    <>
       <div className={`flex h-screen w-screen ${
         isDarkMode ? 'bg-slate-950 text-slate-200' : 'bg-gradient-to-br from-purple-50 to-purple-100 text-slate-700'
       } font-sans overflow-hidden`}>
@@ -1701,6 +1790,7 @@ export default function App() {
             isDarkMode={isDarkMode}
             toggleDarkMode={toggleDarkMode}
             onLogout={handleLogout}
+            onOpenEmployeePortal={canVisit(sessionRole, '/employee-portal') ? () => navigate('/employee-portal') : undefined}
             capabilitiesTick={capabilitiesTick}
           />
         )}
@@ -1719,6 +1809,7 @@ export default function App() {
                   {activeTab === 'sales' && (isCashier ? "Cashier Point of Sale" : "Sales & Point of Sale")}
                   {activeTab === 'clients' && "Client Directory"}
                   {activeTab === 'customer_rewards' && "Customer Loyalty & Rewards"}
+                  {activeTab === 'reports' && "Daily Settlement & Transaction History"}
                   {activeTab === 'administration' && "System Administration"}
                   {activeTab === 'users' && "User Management Directory"}
                   {activeTab === 'rooms' && "Live Service Room Tracking"}
@@ -1844,6 +1935,10 @@ export default function App() {
 
             {activeTab === 'customer_rewards' && canAccess(currentUserRole, 'customer_rewards') && (
               <CustomersRewardsPage isDarkMode={isDarkMode} activeBusinessName={activeBusinessName} activeBusiness={activeBusiness} isCompanyWide={isCompanyWide} />
+            )}
+
+            {activeTab === 'reports' && canAccess(currentUserRole, 'sales') && (
+              <ReportsPage isDarkMode={isDarkMode} />
             )}
 
             {activeTab === 'administration' && canAccess(currentUserRole, 'administration') && (
@@ -1975,6 +2070,7 @@ export default function App() {
                     { id: 'sales', label: 'Sales & POS', icon: <CreditCard size={20} />, cap: 'sales', color: 'from-purple-500 to-purple-700' },
                     { id: 'clients', label: 'Clients', icon: <Users size={20} />, cap: 'clients', color: 'from-blue-500 to-blue-700' },
                     { id: 'customer_rewards', label: 'Rewards', icon: <Crown size={20} />, cap: 'customer_rewards', color: 'from-amber-500 to-amber-600' },
+    { id: 'reports', label: 'Reports', icon: <FileText size={20} />, cap: 'sales', color: 'from-teal-500 to-teal-700' },
                     { id: 'rooms', label: 'Room Status', icon: <DoorOpen size={20} />, cap: 'rooms', color: 'from-emerald-500 to-emerald-700' },
                     { id: 'inventory', label: 'Inventory', icon: <Package size={20} />, cap: 'inventory', color: 'from-orange-500 to-orange-700' },
                     { id: 'administration', label: 'Admin', icon: <Settings size={20} />, cap: 'administration', color: 'from-slate-600 to-slate-800' },
@@ -3042,10 +3138,6 @@ export default function App() {
           </div>
         </main>
       </div>
-    </BrowserRouter>
+    </>
   );
 }
-
-
-
-
