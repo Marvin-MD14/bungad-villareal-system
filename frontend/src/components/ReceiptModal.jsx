@@ -42,6 +42,7 @@ export function splitReceipt(receipt) {
   let usedTier = 0;
   let usedBirthday = 0;
   let usedManual = 0;
+  let usedGift = 0;
 
   return keys.map((key, idx) => {
     const items = buckets[key];
@@ -55,6 +56,8 @@ export function splitReceipt(receipt) {
     usedTier += tier;
     usedBirthday += birthday;
     usedManual += manual;
+    const gift = isLast ? Number(receipt.giftAmount || 0) - usedGift : Number(receipt.giftAmount || 0) * ratio;
+    usedGift += gift;
 
     return {
       key,
@@ -64,21 +67,23 @@ export function splitReceipt(receipt) {
       tier: Math.max(0, tier),
       birthday: Math.max(0, birthday),
       manual: Math.max(0, manual),
-      total: Math.max(0, subtotal - tier - birthday - manual),
+      gift: Math.max(0, gift),
+      total: Math.max(0, subtotal - tier - birthday - manual - gift),
     };
   });
 }
 
-// Reward code shown to the customer. Derived from the transaction number so the
-// cashier can recognise it later (type it into "Discount remarks" next visit).
-const makeRewardCode = (transactionNumber) =>
-  `FB-${String(transactionNumber || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase()}`;
-
-function Sheet({ receipt, part, skip, feedbackCode, showPayment }) {
+function Sheet({ receipt, part, skip, feedbackCode, rewardText, showPayment }) {
   const txn = receipt.transaction || {};
   return (
     <div className={`receipt-sheet p-6 font-mono text-sm text-slate-800 ${skip ? 'skip-print' : ''}`}>
       <div className="text-center border-b-2 border-dashed pb-3 mb-3">
+        <img
+          src="/logo.png"
+          alt=""
+          className="h-14 mx-auto mb-1 object-contain"
+          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+        />
         <h1 className="text-xl font-bold">{part.title}</h1>
         <p className="text-xs">{receipt.branch?.name}</p>
         <p className="text-xs">{part.subtitle}</p>
@@ -118,6 +123,12 @@ function Sheet({ receipt, part, skip, feedbackCode, showPayment }) {
             <span>-{peso(part.manual)}</span>
           </div>
         )}
+        {part.gift > 0.004 && (
+          <div className="flex justify-between">
+            <span>Gift Cert{receipt.giftSerial ? ` (${receipt.giftSerial})` : ''}:</span>
+            <span>-{peso(part.gift)}</span>
+          </div>
+        )}
         <div className="flex justify-between font-bold text-base border-t pt-1">
           <span>TOTAL:</span><span>{peso(part.total)}</span>
         </div>
@@ -140,7 +151,7 @@ function Sheet({ receipt, part, skip, feedbackCode, showPayment }) {
         <div className="mt-3 pt-3 border-t border-dashed text-center">
           <p className="text-[10px] uppercase">Feedback reward code</p>
           <p className="text-base font-bold tracking-widest">{feedbackCode}</p>
-          <p className="text-[10px]">{FEEDBACK_REWARD_TEXT}</p>
+          <p className="text-[10px]">{rewardText}</p>
         </div>
       )}
 
@@ -159,9 +170,11 @@ export default function ReceiptModal({ receipt, onClose }) {
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
   const [feedbackCode, setFeedbackCode] = useState('');
+  const [rewardPercent, setRewardPercent] = useState(0);
 
   if (!receipt) return null;
   const txn = receipt.transaction || {};
+  const rewardText = rewardPercent > 0 ? `${rewardPercent}% discount on your next visit` : FEEDBACK_REWARD_TEXT;
 
   const print = (idx) => {
     setPrintIdx(idx);
@@ -177,23 +190,27 @@ export default function ReceiptModal({ receipt, onClose }) {
       Swal.fire({ icon: 'warning', title: 'Pick a star rating first' });
       return;
     }
-    const code = makeRewardCode(txn.transaction_number);
     setSending(true);
     try {
-      await api.post('/feedback/', {
+      const res = await api.post('/feedback/', {
         customer: txn.customer || null,
         transaction: txn.id,
         branch: receipt.branch?.id,
         rating,
-        // the code is stored with the feedback so staff can look it up later
-        comment: `${comment.trim()} [Reward code: ${code}]`.trim(),
+        comment: comment.trim(),
       });
-      setFeedbackCode(code);
+      // The server issues the code (single use, expires). Never invent one here:
+      // a made-up code would be rejected at the till on the next visit.
+      setRewardPercent(Number(res.data?.reward_percent || 0));
+      if (!res.data?.reward_code) {
+        throw new Error('The server did not return a reward code.');
+      }
+      setFeedbackCode(res.data.reward_code);
     } catch (error) {
       Swal.fire({
         icon: 'error',
         title: 'Feedback not saved',
-        text: error.response?.data?.detail || JSON.stringify(error.response?.data || {}) || 'Please try again.',
+        text: error.response?.data?.detail || error.message || 'Please try again.',
       });
     } finally {
       setSending(false);
@@ -227,6 +244,7 @@ export default function ReceiptModal({ receipt, onClose }) {
               part={part}
               skip={printIdx !== null && printIdx !== idx}
               feedbackCode={feedbackCode}
+              rewardText={rewardText}
               showPayment={idx === parts.length - 1}
             />
             {parts.length > 1 && (
@@ -251,7 +269,7 @@ export default function ReceiptModal({ receipt, onClose }) {
                 <Gift size={22} className="mx-auto text-amber-600 mb-1" />
                 <p className="text-xs font-bold text-amber-800">Salamat sa feedback!</p>
                 <p className="text-lg font-mono font-bold tracking-widest text-amber-900">{feedbackCode}</p>
-                <p className="text-[11px] text-amber-700">{FEEDBACK_REWARD_TEXT}. Show this code on your next visit.</p>
+                <p className="text-[11px] text-amber-700">{rewardText}. Show this code on your next visit.</p>
               </div>
             ) : (
               <>

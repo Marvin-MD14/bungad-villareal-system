@@ -5,6 +5,7 @@ import ClientsPage from './components/ClientsPage';
 import AdministrationPage from './components/AdministrationPage';
 import CashierPOS from './components/CashierPOS';
 import ReportsPage from './components/ReportsPage';
+import GiftCertificatesPage from './components/GiftCertificatesPage';
 import CustomersRewardsPage from './components/CustomersRewardsPage';
 import DocumentationPage from './components/DocumentationPage';
 import AvailabilityMatrixPage from './components/AvailabilityMatrixPage';
@@ -37,7 +38,7 @@ import {
   CreditCard, ShoppingBag, Scissors,
   Crown, BookOpen, Building2,
   Wallet, Users2, TrendingDown, Clock as ClockIcon, Activity as ActivityIcon,
-  Maximize2, Minimize2, Home, Sparkles, FileText,
+  Maximize2, Minimize2, Home, Sparkles, FileText, Gift,
 } from 'lucide-react';
 
 // ============ VILLAREAL BRAND COLORS (from logo) ============
@@ -129,8 +130,23 @@ const AccessDenied = () => (
   </div>
 );
 
-// ============ VILLAREAL "V" ICON (inline SVG, no image) ============
+// ============ VILLAREAL LOGO ============
+// Put the client's logo at frontend/public/logo.png. If the file is missing the
+// old inline "V" mark is shown instead, so nothing breaks while it is not there.
 function VillarealLogo({ size = 40 }) {
+  const [failed, setFailed] = useState(false);
+  if (!failed) {
+    return (
+      <img
+        src="/logo.png"
+        alt="Villareal"
+        width={size}
+        height={size}
+        className="flex-shrink-0 object-contain"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
   return (
     <svg viewBox="0 0 100 100" width={size} height={size} className="flex-shrink-0">
       <path d="M 20 20 L 50 75 L 80 20" stroke="#8bc34a" strokeWidth="8" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
@@ -345,6 +361,7 @@ function Sidebar({ sidebarCollapsed, setActiveTab, activeTab, currentUserRole, i
     { id: 'sales', label: 'Sales & POS', icon: <CreditCard size={16} /> },
     { id: 'clients', label: 'Clients', icon: <Users size={16} /> },
     { id: 'customer_rewards', label: 'Customer Rewards', icon: <Crown size={16} /> },
+    { id: 'gift_certificates', label: 'Gift Certificates', icon: <Gift size={16} /> },
     { id: 'reports', label: 'Reports', icon: <FileText size={16} /> },
     { id: 'administration', label: 'Administration', icon: <Settings size={16} /> },
     { id: 'users', label: 'User Profiling', icon: <Users size={16} /> },
@@ -506,7 +523,7 @@ export default function App() {
   useEffect(() => {
     const pageLabels = {
       dashboard: 'Dashboard', sales: 'Sales & POS', clients: 'Clients',
-      customer_rewards: 'Customer Rewards', administration: 'Administration',
+      customer_rewards: 'Customer Rewards', gift_certificates: 'Gift Certificates', administration: 'Administration',
       users: 'User Management', rooms: 'Room Status', inventory: 'Inventory',
       audit_controls: 'Audit Logs', documentation: 'Documentation',
       catalog_availability: 'Availability Matrix', reports: 'Reports',
@@ -1809,6 +1826,7 @@ export default function App() {
                   {activeTab === 'sales' && (isCashier ? "Cashier Point of Sale" : "Sales & Point of Sale")}
                   {activeTab === 'clients' && "Client Directory"}
                   {activeTab === 'customer_rewards' && "Customer Loyalty & Rewards"}
+                  {activeTab === 'gift_certificates' && "Gift Certificates"}
                   {activeTab === 'reports' && "Daily Settlement & Transaction History"}
                   {activeTab === 'administration' && "System Administration"}
                   {activeTab === 'users' && "User Management Directory"}
@@ -1935,6 +1953,10 @@ export default function App() {
 
             {activeTab === 'customer_rewards' && canAccess(currentUserRole, 'customer_rewards') && (
               <CustomersRewardsPage isDarkMode={isDarkMode} activeBusinessName={activeBusinessName} activeBusiness={activeBusiness} isCompanyWide={isCompanyWide} />
+            )}
+
+            {activeTab === 'gift_certificates' && canAccess(currentUserRole, 'gift_certificates') && (
+              <GiftCertificatesPage isDarkMode={isDarkMode} canVoid={!isCashier && canAccess(currentUserRole, 'gift_certificate_manage')} canIssue={canAccess(currentUserRole, 'gift_certificate_manage')} />
             )}
 
             {activeTab === 'reports' && canAccess(currentUserRole, 'sales') && (
@@ -2070,6 +2092,7 @@ export default function App() {
                     { id: 'sales', label: 'Sales & POS', icon: <CreditCard size={20} />, cap: 'sales', color: 'from-purple-500 to-purple-700' },
                     { id: 'clients', label: 'Clients', icon: <Users size={20} />, cap: 'clients', color: 'from-blue-500 to-blue-700' },
                     { id: 'customer_rewards', label: 'Rewards', icon: <Crown size={20} />, cap: 'customer_rewards', color: 'from-amber-500 to-amber-600' },
+                    { id: 'gift_certificates', label: 'Gift Certs', icon: <Gift size={20} />, cap: 'gift_certificates', color: 'from-pink-500 to-pink-700' },
     { id: 'reports', label: 'Reports', icon: <FileText size={20} />, cap: 'sales', color: 'from-teal-500 to-teal-700' },
                     { id: 'rooms', label: 'Room Status', icon: <DoorOpen size={20} />, cap: 'rooms', color: 'from-emerald-500 to-emerald-700' },
                     { id: 'inventory', label: 'Inventory', icon: <Package size={20} />, cap: 'inventory', color: 'from-orange-500 to-orange-700' },

@@ -13,10 +13,14 @@ import CustomerTierBadge from './CustomerTierBadge';
 import BusinessPicker from './BusinessPicker';
 import ReceiptModal from './ReceiptModal';
 import ReportsPage from './ReportsPage';
+import GiftCertificatesPage from './GiftCertificatesPage';
 import { newIdempotencyKey, getActiveBusinessSlug, setActiveBusiness, getGrantedBusinesses } from '../utils/session';
 import { api } from '../utils/api';
 
 const records = (response) => response.data.results || response.data;
+
+// Round to centavos so the till total and the server total never drift apart.
+const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
 // POS comment: birthday celebrants get an automatic discount. Change the rate here.
 const BIRTHDAY_DISCOUNT_RATE = 10; // percent
@@ -345,6 +349,8 @@ export default function CashierPOS({
   const [customerId, setCustomerId] = useState('');
   const [customerQuery, setCustomerQuery] = useState('');        // auto-search box text
   const [showCustomerList, setShowCustomerList] = useState(false);
+  const [feedbackCode, setFeedbackCode] = useState('');            // typed reward code
+  const [appliedFeedback, setAppliedFeedback] = useState(null);     // { code, percent } once validated
   const [discountRemarks, setDiscountRemarks] = useState('');     // e.g. "Gift Certificate GC-1001"
   const [customers, setCustomers] = useState([]);
   const [walkinName, setWalkinName] = useState('');
@@ -367,6 +373,9 @@ export default function CashierPOS({
   // Customer Info Modal States
   const [showCustomerInfoModal, setShowCustomerInfoModal] = useState(false);
   const [showReports, setShowReports] = useState(false);
+  const [giftSerial, setGiftSerial] = useState('');
+  const [appliedGift, setAppliedGift] = useState(null);   // { serial, balance }
+  const [showGiftPage, setShowGiftPage] = useState(false);
   // (was `pendingCustomerData` — written on save/close but never read; the
   //  selected customer is carried by `customerId`.)
   const [showRewardNotification, setShowRewardNotification] = useState(false);
@@ -470,7 +479,7 @@ export default function CashierPOS({
   useEffect(() => {
     const handleKey = (e) => {
       // ✅ Huwag i-trigger ang shortcuts kapag bukas ang modal
-      if (showCustomerInfoModal || showRewardNotification || showReceipt || showReports) return;
+      if (showCustomerInfoModal || showRewardNotification || showReceipt || showReports || showGiftPage) return;
 
       if (e.key === 'F2') { e.preventDefault(); searchRef.current?.focus(); }
       if (e.key === 'F4') {
@@ -486,7 +495,7 @@ export default function CashierPOS({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [cart.length, showCustomerInfoModal, showRewardNotification, showReceipt, showReports, isFullScreen]);
+  }, [cart.length, showCustomerInfoModal, showRewardNotification, showReceipt, showReports, showGiftPage, isFullScreen]);
 
   // ============ COMPUTED VALUES ============
   const currentItems = useMemo(() => {
@@ -530,21 +539,21 @@ export default function CashierPOS({
   );
 
   const tierDiscountAmount = useMemo(
-    () => (subtotal * Number(tierDiscountRate || 0)) / 100,
+    () => r2((subtotal * Number(tierDiscountRate || 0)) / 100),
     [subtotal, tierDiscountRate]
   );
 
   const selectedCustomerRecord = customers.find((c) => String(c.id) === String(customerId));
   const isBirthday = isBirthdayToday(selectedCustomerRecord?.birth_date);
   const birthdayDiscountAmount = useMemo(
-    () => (isBirthday ? (subtotal * BIRTHDAY_DISCOUNT_RATE) / 100 : 0),
+    () => (isBirthday ? r2((subtotal * BIRTHDAY_DISCOUNT_RATE) / 100) : 0),
     [isBirthday, subtotal]
   );
 
-  const total = useMemo(
-    () => Math.max(0, subtotal - Number(discount || 0) - tierDiscountAmount - birthdayDiscountAmount),
-    [subtotal, discount, tierDiscountAmount, birthdayDiscountAmount]
-  );
+  // Gift certificate comes off last and never takes more than what is still due.
+  const dueBeforeGift = Math.max(0, subtotal - Number(discount || 0) - tierDiscountAmount - birthdayDiscountAmount);
+  const giftAmount = appliedGift ? r2(Math.min(Number(appliedGift.balance), dueBeforeGift)) : 0;
+  const total = Math.max(0, r2(dueBeforeGift - giftAmount));
 
   const change = useMemo(
     () => Math.max(0, Number(amountPaid || 0) - total),
@@ -555,6 +564,64 @@ export default function CashierPOS({
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
     [cart]
   );
+
+  // QR / Card are paid in the exact amount, so keep "amount paid" in step with the total.
+  useEffect(() => {
+    if (paymentMethod !== 'CASH') setAmountPaid(total.toFixed(2));
+  }, [paymentMethod, total]);
+
+  // ============ FEEDBACK REWARD CODE (POS: "Customer Feedback - with rewards/discount code") ============
+  const applyFeedbackCode = async () => {
+    const code = feedbackCode.trim().toUpperCase();
+    if (!code) return;
+    try {
+      const res = await api.get('/feedback/validate_code/', {
+        params: { code, ...(customerId ? { customer: customerId } : {}) },
+      });
+      if (!res.data.valid) {
+        Swal.fire({ icon: 'warning', title: 'Code not accepted', text: res.data.reason });
+        return;
+      }
+      setAppliedFeedback({ code: res.data.code, percent: Number(res.data.percent) });
+    } catch (error) {
+      Swal.fire({ icon: 'error', title: 'Could not check the code', text: error.response?.data?.detail || 'Try again.' });
+    }
+  };
+
+  const removeFeedbackCode = () => {
+    setAppliedFeedback(null);
+    setFeedbackCode('');
+    setDiscount('0');
+    setDiscountRemarks('');
+  };
+
+  // ============ GIFT CERTIFICATE (POS: "Gift Certificate" with serial, tracked) ============
+  const applyGiftCertificate = async () => {
+    const serial = giftSerial.trim().toUpperCase();
+    if (!serial) return;
+    try {
+      const res = await api.get('/gift-certificates/validate_code/', { params: { serial } });
+      if (!res.data.valid) {
+        Swal.fire({ icon: 'warning', title: 'Gift certificate not accepted', text: res.data.reason });
+        return;
+      }
+      setAppliedGift({ serial: res.data.serial, balance: Number(res.data.balance) });
+    } catch (error) {
+      Swal.fire({ icon: 'error', title: 'Could not check the serial', text: error.response?.data?.detail || 'Try again.' });
+    }
+  };
+
+  const removeGiftCertificate = () => {
+    setAppliedGift(null);
+    setGiftSerial('');
+  };
+
+  // Keep the discount in step with the cart while a feedback code is applied.
+  useEffect(() => {
+    if (!appliedFeedback) return;
+    setDiscount(((subtotal * appliedFeedback.percent) / 100).toFixed(2));
+    setDiscountRemarks(`Feedback code ${appliedFeedback.code} (${appliedFeedback.percent}%)`);
+  }, [appliedFeedback, subtotal]);
 
   // ============ CART ACTIONS ============
   const addToCart = (item) => {
@@ -590,7 +657,7 @@ export default function CashierPOS({
       confirmButtonText: 'Yes, clear it',
     }).then((result) => {
       if (result.isConfirmed) {
-        setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setCustomerQuery(''); setDiscountRemarks('');
+        setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setCustomerQuery(''); setDiscountRemarks(''); setAppliedFeedback(null); setFeedbackCode(''); setAppliedGift(null); setGiftSerial('');
         setWalkinName(''); setSelectedRewards([]); setTierDiscountRate(0);
       }
     });
@@ -611,7 +678,7 @@ export default function CashierPOS({
       timestamp: new Date().toISOString(),
     };
     setHeldTransactions([...heldTransactions, held]);
-    setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setCustomerQuery(''); setDiscountRemarks('');
+    setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setCustomerQuery(''); setDiscountRemarks(''); setAppliedFeedback(null); setFeedbackCode(''); setAppliedGift(null); setGiftSerial('');
     setWalkinName(''); setSelectedRewards([]); setTierDiscountRate(0);
     Swal.fire({
       icon: 'success',
@@ -802,7 +869,8 @@ export default function CashierPOS({
         branch: branch.id,
         customer: finalCustomerId || null,
         customer_name: customerName || '',
-        discount: Number(discount || 0) + Number(birthdayDiscountAmount.toFixed(2)),
+        discount: r2(Number(discount || 0) + birthdayDiscountAmount + giftAmount),
+        payment_method: paymentMethod,
         amount_paid: Number(amountPaid || 0),
         reward_ids: selectedRewards,
         apply_tier_discount: true,
@@ -810,6 +878,7 @@ export default function CashierPOS({
         notes: [
           `Payment: ${paymentMethod}`,
           isBirthday ? `Birthday discount ${BIRTHDAY_DISCOUNT_RATE}%` : '',
+          appliedGift && giftAmount > 0 ? `Gift certificate ${appliedGift.serial}: ${giftAmount.toFixed(2)}` : '',
           discountRemarks.trim() ? `Discount remarks: ${discountRemarks.trim()}` : '',
         ].filter(Boolean).join(' | '),
       };
@@ -833,6 +902,8 @@ export default function CashierPOS({
         birthdayDiscount: birthdayDiscountAmount,
         discountRemarks: discountRemarks.trim(),
         discount: Number(discount || 0),
+        giftAmount,
+        giftSerial: appliedGift?.serial || '',
         total,
         amountPaid: Number(amountPaid || 0),
         change,
@@ -842,10 +913,32 @@ export default function CashierPOS({
         timestamp: new Date().toISOString(),
       });
 
+      // Burn the feedback code now that the sale exists (single use, enforced by the server).
+      if (appliedFeedback) {
+        api.post('/feedback/redeem/', { code: appliedFeedback.code, transaction: res.data.id })
+          .catch((err) => console.warn('Could not mark the feedback code as used:', err));
+      }
+
+      // Spend the gift certificate now that the sale exists. The server locks the
+      // row, so two tills can never use the same balance twice.
+      if (appliedGift && giftAmount > 0) {
+        try {
+          await api.post('/gift-certificates/redeem/', {
+            serial: appliedGift.serial, amount: giftAmount, transaction: res.data.id,
+          });
+        } catch (err) {
+          Swal.fire({
+            icon: 'warning',
+            title: 'Gift certificate balance not updated',
+            text: err.response?.data?.detail || 'The sale was saved. Please tell the manager to check the certificate.',
+          });
+        }
+      }
+
       setShowReceipt(true);
       saleKeyRef.current = '';
 
-      setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setCustomerQuery(''); setDiscountRemarks('');
+      setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setCustomerQuery(''); setDiscountRemarks(''); setAppliedFeedback(null); setFeedbackCode(''); setAppliedGift(null); setGiftSerial('');
       setWalkinName(''); setSelectedRewards([]); setTierDiscountRate(0);
       setPaymentMethod('CASH');
 
@@ -966,6 +1059,13 @@ export default function CashierPOS({
             className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg flex items-center gap-1"
           >
             <FileText size={14} /> Reports
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGiftPage(true)}
+            className="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg flex items-center gap-1"
+          >
+            <Gift size={14} /> Gift Certs
           </button>
           {heldTransactions.length > 0 && (
             <button
@@ -1360,7 +1460,8 @@ export default function CashierPOS({
                   min="0"
                   value={discount}
                   onChange={(e) => setDiscount(e.target.value)}
-                  className={`${input} w-28 rounded border py-1 pl-5 pr-2 text-xs text-right font-semibold`}
+                  disabled={Boolean(appliedFeedback)}
+                  className={`${input} w-28 rounded border py-1 pl-5 pr-2 text-xs text-right font-semibold disabled:opacity-60`}
                 />
               </div>
             </div>
@@ -1368,9 +1469,64 @@ export default function CashierPOS({
               type="text"
               value={discountRemarks}
               onChange={(e) => setDiscountRemarks(e.target.value)}
-              placeholder="Discount remarks (e.g. Gift Certificate GC-1001)"
-              className={`${input} w-full rounded border py-1 px-2 text-[11px]`}
+              disabled={Boolean(appliedFeedback)}
+              placeholder="Discount remarks (e.g. Senior / PWD, promo)"
+              className={`${input} w-full rounded border py-1 px-2 text-[11px] disabled:opacity-60`}
             />
+            {appliedFeedback ? (
+              <div className="flex items-center justify-between text-[11px] rounded border border-emerald-300 bg-emerald-50 text-emerald-700 px-2 py-1 font-semibold">
+                <span>🎁 {appliedFeedback.code} · {appliedFeedback.percent}% off</span>
+                <button type="button" onClick={removeFeedbackCode} className="underline">Remove</button>
+              </div>
+            ) : (
+              <div className="flex gap-1">
+                <input
+                  type="text"
+                  value={feedbackCode}
+                  onChange={(e) => setFeedbackCode(e.target.value.toUpperCase())}
+                  placeholder="Feedback reward code (FB-XXXXXX)"
+                  className={`${input} flex-1 rounded border py-1 px-2 text-[11px]`}
+                />
+                <button
+                  type="button"
+                  onClick={applyFeedbackCode}
+                  disabled={!feedbackCode.trim() || cart.length === 0}
+                  className="px-2 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-40"
+                >
+                  Apply
+                </button>
+              </div>
+            )}
+            {appliedGift ? (
+              <div className="flex items-center justify-between text-[11px] rounded border border-amber-300 bg-amber-50 text-amber-700 px-2 py-1 font-semibold">
+                <span>🎁 Gift cert {appliedGift.serial} · balance ₱{Number(appliedGift.balance).toFixed(2)}</span>
+                <button type="button" onClick={removeGiftCertificate} className="underline">Remove</button>
+              </div>
+            ) : (
+              <div className="flex gap-1">
+                <input
+                  type="text"
+                  value={giftSerial}
+                  onChange={(e) => setGiftSerial(e.target.value.toUpperCase())}
+                  placeholder="Gift certificate serial (GC-XXXXXX)"
+                  className={`${input} flex-1 rounded border py-1 px-2 text-[11px]`}
+                />
+                <button
+                  type="button"
+                  onClick={applyGiftCertificate}
+                  disabled={!giftSerial.trim() || cart.length === 0}
+                  className="px-2 rounded bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold disabled:opacity-40"
+                >
+                  Apply
+                </button>
+              </div>
+            )}
+            {giftAmount > 0 && (
+              <div className="flex justify-between text-xs text-amber-600 font-semibold">
+                <span>🎁 Gift Certificate</span>
+                <span>-₱{giftAmount.toFixed(2)}</span>
+              </div>
+            )}
             {birthdayDiscountAmount > 0 && (
               <div className="flex justify-between text-xs text-pink-600 font-semibold">
                 <span>🎂 Birthday Discount ({BIRTHDAY_DISCOUNT_RATE}%)</span>
@@ -1431,7 +1587,7 @@ export default function CashierPOS({
 
             <div className="grid grid-cols-2 gap-2">
               <div className={`rounded-lg p-2 border ${isDarkMode ? 'bg-slate-700/50 border-slate-600' : 'bg-slate-50 border-slate-200'}`}>
-                <p className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">Cash Received</p>
+                <p className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">{paymentMethod === 'CASH' ? 'Cash' : paymentMethod} Received</p>
                 <p className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>
                   ₱{Number(amountPaid || 0).toFixed(2)}
                 </p>
@@ -1514,6 +1670,11 @@ export default function CashierPOS({
 
       {/* DAILY SETTLEMENT / TRANSACTION HISTORY */}
       {showReports && <ReportsPage isDarkMode={isDarkMode} onClose={() => setShowReports(false)} />}
+
+      {/* GIFT CERTIFICATES (issue / track / look up) */}
+      {showGiftPage && (
+        <GiftCertificatesPage isDarkMode={isDarkMode} canVoid={false} onClose={() => setShowGiftPage(false)} />
+      )}
     </div>
   );
 }

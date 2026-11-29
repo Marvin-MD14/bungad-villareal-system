@@ -1,3 +1,4 @@
+import './utils/tabSession' // must stay first: one login per browser tab
 import { Component, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'

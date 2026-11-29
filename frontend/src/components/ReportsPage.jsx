@@ -304,7 +304,10 @@ export default function ReportsPage({ isDarkMode = false, onClose }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const txns = await fetchAll('/transactions/');
+      // Needs the backend date filter; older backends ignore the params and the
+      // client-side filter below still gives the right answer.
+      const range = tab === 'settlement' ? { date_from: date, date_to: date } : { date_from: from, date_to: to };
+      const txns = await fetchAll('/transactions/', range);
       // Expenses and shifts are nice-to-have: a role without access must not break the report.
       const [expenses, shifts] = await Promise.all([
         fetchAll('/expenses/').catch(() => []),
@@ -320,7 +323,7 @@ export default function ReportsPage({ isDarkMode = false, onClose }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tab, date, from, to]);
 
   useEffect(() => {
     load();
