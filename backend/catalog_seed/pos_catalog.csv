@@ -1,0 +1,520 @@
+business,category,name,price
+vss,Radio Frequency,RADIO FREQUENCY FACE,1500
+vss,Radio Frequency,MICRO BLEEDING /SESSION,2500
+vss,Radio Frequency,MICRO NEEDLING RF/ SESSION,3500
+vss,Radio Frequency,PRB/ SESSION,15000
+vss,Radio Frequency,RF ABDOMEN,3500
+vss,Radio Frequency,RF ARMS,2500
+vss,Radio Frequency,RF BACK,3500
+vss,Radio Frequency,RF FACE,1500
+vss,Radio Frequency,RF UPPER/LOWER LEGS,2500
+vss,Salon Services,SHAMPOO W/ BLOWDRY,650
+vss,Salon Services,REBOND EXRENSION,4500
+vss,Salon Services,REBOND MATRIX,4000
+vss,Salon Services,PERMANENT BLOWDRY,3000
+vss,Salon Services,BRAZILIAN KERATIN,1500
+vss,Salon Services,HAIR PERMING,2500
+vss,Salon Services,ROOTINGS,750
+vss,Salon Services,HIGHLIGHTS,2000
+vss,Salon Services,AMAZON TREATMENT,4500
+vss,Salon Services,HOT OIL,750
+vss,Salon Services,HAIR SPA,750
+vss,Salon Services,BLOWDRY,150
+vss,Salon Services,HAIRCUT MEN,200
+vss,Salon Services,HAIRCUT WOMEN,250
+vss,Salon Services,HAIR AND MAKE,1500
+vss,Salon Services,SHAMPOO,300
+vss,Salon Services,HAIR IRON,500
+vss,Salon Services,OIL,1200
+vss,Salon Services,BANGS,150
+vss,Salon Services,SHAMPOO AND IRON,1000
+vss,Salon Services,SHAMPOO WITH HAIRCUT,850
+vss,Hand And Foot Treatment,FOOTSPA,450
+vss,Hand And Foot Treatment,MANICURE,180
+vss,Hand And Foot Treatment,PEDICURE,250
+vss,Hand And Foot Treatment,GEL MANICURE,420
+vss,Hand And Foot Treatment,SOFT GEL NAIL EXTENSION,1700
+vss,Hand And Foot Treatment,POLYGEL EXTENSION,2500
+vss,Hand And Foot Treatment,HANDSPA,400
+vss,Hand And Foot Treatment,GEL PEDICURE,450
+vss,Hand And Foot Treatment,MANICURE AND PEDICURE,430
+vss,Hand And Foot Treatment,STONE ART,50
+vss,Hand And Foot Treatment,NAIL ART,50
+vss,Hand And Foot Treatment,GEL M/P,870
+vss,Hand And Foot Treatment,GEL M/P WITH ART,910
+vss,Hand And Foot Treatment,GEL REMOVAL,200
+vss,Hand And Foot Treatment,EXTENSION REMOVAL,700
+vss,Facial Treatment,DEEP CLEANSING FACIAL,650
+vss,Facial Treatment,ANTI AGING FACIAL,850
+vss,Facial Treatment,ACNE TREATMENT FACIAL,900
+vss,Facial Treatment,WHITENING FACIAL,850
+vss,Facial Treatment,DEEP MOISTURIZING FACIAL,850
+vss,Facial Treatment,OXYGENEO FACIAL,1850
+vss,Facial Treatment,POWER FEEL WITH,500
+vss,Facial Treatment,FACIAL WITH MASK,1000
+vss,Facial Treatment,FOLLOW WITH MASK,1050
+vss,Facial Treatment,FRACTIONAL LASER,3500
+vss,Laser Treatment,OPT BIKINI,1500
+vss,Laser Treatment,EXILIFT FULL LEGS,7500
+vss,Laser Treatment,ROSACEA TREATMENT,2500
+vss,Laser Treatment,SCAR TREATMENT,3500
+vss,Laser Treatment,STRETCH MARKS TREATMENT,5000
+vss,Laser Treatment,FLAT MOLE AND SUN SPOTS TREATMENT,500
+vss,Laser Treatment,HYDRA FACIAL,1200
+vss,Laser Treatment,EXILIFT FACE,2500
+vss,Laser Treatment,CO2 FRACTIONAL LASER,3500
+vss,Laser Treatment,PICO LASER,1500
+vss,Laser Treatment,EXILIFT TUMMY,3500
+vss,Laser Treatment,EXILIFT ARMS,3500
+vss,Laser Treatment,OPT BEARD PART,1500
+vss,Instant Bleaching And Skin Whitening,ARMS,600
+vss,Instant Bleaching And Skin Whitening,UNDER ARM,500
+vss,Instant Bleaching And Skin Whitening,LEGS,800
+vss,Instant Bleaching And Skin Whitening,WHOLE BODY BLEACHING & WHOLE BODY SCRUB,1500
+vss,HIFU - Ultera,HIFU FACE,3500
+vss,HIFU - Ultera,HIFU ARMS,5000
+vss,HIFU - Ultera,HIFU LEGS,5000
+vss,HIFU - Ultera,HIFU ABDOMEN,5000
+vss,Pico Way,PICO MELASMA TREATMENT,3500
+vss,Pico Way,PICO TATTO REMOVAL,3500
+vss,Pico Way,PICO BIKINI WHITENING,3500
+vss,Pico Way,PICO UNDER ARM WHITENING,3500
+vss,Eyelash Extensions,CLASSIC,1200
+vss,Eyelash Extensions,VOLUME,1500
+vss,Eyelash Extensions,CAT EYE,1650
+vss,Eyelash Extensions,MEGA CAT EYE,2200
+vss,Eyelash Extensions,DOLL EYE,1500
+vss,Eyelash Extensions,DOLL EYE MASTER,1300
+vss,Eyelash Extensions,WHISPY,2000
+vss,Eyelash Extensions,HYBRID,1650
+vss,Eyelash Extensions,EYELASH PERMING,450
+vss,Eyelash Extensions,EYELAST LIFT,650
+vss,Eyelash Extensions,EYELASH REMOVAL,500
+vss,Eyelash Extensions,RETOUCH EYELASHES EXTENSION,600
+vss,Glycolic Peeling,MILD PEEL,400
+vss,Glycolic Peeling,NECK PEEL,400
+vss,Glycolic Peeling,UNDER ARM PEEL,400
+vss,Skin Growth Removal,DESYRINGOMA FACE OR NECK,3500
+vss,Skin Growth Removal,DESYRINGOMA PER PIECE,250
+vss,Skin Growth Removal,DEWART FACE OR NECK,3500
+vss,Skin Growth Removal,DEWART PER PIECE,50
+vss,Skin Growth Removal,DEWART PER AREA BODY PART,3500
+vss,Skin Growth Removal,MILIA REMOVAL,100
+vss,Waxing,UNDER ARM WAXING,450
+vss,Waxing,CHEST WAXING,650
+vss,Waxing,BACK WAING,1000
+vss,Waxing,HALF LEGS WAXING,750
+vss,Waxing,FULL LEGS WAXING,1250
+vss,Waxing,BIKINI WAX,1250
+vss,Massage,WHOLE BODY MASSAGE 60 MINS,650
+vss,Massage,WHOLE BODY MASSAGE 90 MINS,800
+vss,Massage,BACK MASSAGE,450
+vss,Massage,WBM WITH VENTOSA,700
+vss,Massage,FACE MASSAGE,350
+vss,Massage,SCALP MASSAGE,380
+vss,Massage,HAND MASSAGE,380
+vss,Massage,FOOT MASSAGE,450
+vss,Massage,SAUNA WITH SCRUB,1500
+vss,Massage,SAUNA WITH MASSAGE,1200
+vss,Massage,VENTUSA,500
+vss,Massage,WHOLE BODY MASSAGE 90MINS W/ VENTUSA,1000
+vss,Massage,FACE MASSAGE W/ GOLD MASK,550
+vss,Microdermabrasion,DIAMONG FEEL,1200
+vss,Microdermabrasion,DIAMOND FEEL W/ GOLD,1200
+vss,Microdermabrasion,POWER FEEL,2000
+vss,Microdermabrasion,FOLLOW UP,850
+vss,Microdermabrasion,FOLLOW UP WITH MASK,1050
+vss,Body Scrub,HONEY MILK SCRUB,650
+vss,Aesthetic Tattoo / Semi Permanent Tattoo,COMBI BROWS 1 SESSION,5500
+vss,Aesthetic Tattoo / Semi Permanent Tattoo,MICROBLADING RETOUCH,4000
+vss,Aesthetic Tattoo / Semi Permanent Tattoo,UPPER EYELINER,4000
+vss,Aesthetic Tattoo / Semi Permanent Tattoo,LOWER EYELINER,3500
+vss,Aesthetic Tattoo / Semi Permanent Tattoo,LIP TINT FULL,3500
+vss,Aesthetic Tattoo / Semi Permanent Tattoo,LIP LINE TATTOO,4000
+vss,Laser Treatment,HOLLYWOOD FACIAL,1700
+vss,Laser Treatment,SKIN REJUVENATION,1500
+vss,Laser Treatment,UNDER ARM WHITENING LASER,1500
+vss,Laser Treatment,TATTOO REMOVAL,1700
+vss,Laser Treatment,FLAT MOLE ND SUN SPOTS TREATMENT,500
+vss,Promo Price,WBM 90MINS,650
+vss,Promo Price,WBS & WBM,1000
+vss,Promo Price,WBS,500
+vss,Promo Price,WBS & WHOLE BODY BLEACHING,1500
+vss,Permanent Hair Removal,OPT LOWER LIP,800
+vss,Permanent Hair Removal,OPT HALF LEGS,2500
+vss,Permanent Hair Removal,FULL FACE,3000
+vss,Permanent Hair Removal,OPT UPPER LIP,800
+vss,Permanent Hair Removal,OPT FACE,2500
+vss,Other Services,BACK CLEANING,750
+vss,Other Services,BACK CLEANING WITH FEEL,1000
+vss,Other Services,EYEBROW THREADING,150
+vss,Other Services,UPPER LIP THREADING,150
+vss,Other Services,FACE THREADING,450
+vss,Other Services,UNDER ARM THREADING,250
+vss,Other Services,EYEBROW SHAVING,100
+vss,Other Services,EAR CANDLING,200
+vss,Other Services,LABOR,100
+vss,Other Services,TRANSACTIONS,100
+vss,Other Services,DOC JUN FEE,1000
+vss,Other Services,PIMPLE INJECT,100
+vss,Other Services,SHIPPING FEE,4902
+vss,Other Services,GOLD MASK,150
+vss,Other Services,SHOWER,250
+vss,Other Services,VOUCHER,500
+vss,Other Services,GIFT CERTIFICATE,1000
+vreal,Soap,SOAP A,180
+vreal,Soap,SOAP B,180
+vreal,Soap,TRIPPLE WHITENING SOAP,120
+vreal,Soap,GLYCOLIC SOAP,120
+vreal,Soap,TEA TREE SOAP,120
+vreal,Soap,KOJIC SOAP,120
+vreal,Soap,KOJIC S PLUS,280
+vreal,Soap,SOAPROTECT (MAMALET),180
+vreal,Soap,BLACK WHITENING SOAP,120
+vreal,Soap,SSA SOAP,120
+vreal,Soap,EVEN 7,150
+vreal,Soap,PLACENTA SOAP,120
+vreal,F/S Wash,NIACINAMIDE FOAMING WASH,380
+vreal,F/S Wash,DEEPSEAREAL FACIAL SCRUB,250
+vreal,F/S Wash,REAL PAWPAW 100ML,89
+vreal,Toner,TONER A 60ML,400
+vreal,Toner,TONER A 120ML,700
+vreal,Toner,TONER A 500ML,2500
+vreal,Toner,TONER B 60ML,400
+vreal,Toner,TONER B 120ML,700
+vreal,Toner,TONER B 500ML,2500
+vreal,Toner,SENSIREAL TONER 60ML,400
+vreal,Toner,SENSIREAL TONER 120ML,700
+vreal,Toner,SENSIREAL TONER 500ML,1500
+vreal,Toner,CLINDAMYCIN 50ML,270
+vreal,Toner,CLEANSING TONER 500ML,1800
+vreal,Toner,TONING LOTION 50ML,270
+vreal,Toner,TONING LOTION 500ML,1800
+vreal,Toner,PEELING LOTION 50ML,270
+vreal,Toner,PEELING LOTION 500ML,1800
+vreal,Toner,PENTA TONER 120ML,480
+vreal,Night Cream,NIGHT CREAM A 20G,450
+vreal,Night Cream,NIGHT CREAM A 30G,700
+vreal,Night Cream,NIGHT CREAM A 50G,1500
+vreal,Night Cream,NIGHT CREAM B 20G,450
+vreal,Night Cream,NIGHT CREAM B 30G,700
+vreal,Night Cream,NIGHT CREAM B 50G,1500
+vreal,Night Cream,ALPHA ARBUTIN CREAM,900
+vreal,Night Cream,EPI ULTRA WHITENING CREAM,600
+vreal,Night Cream,ULTRA REAL UNDER ARM CREAM,400
+vreal,Night Cream,FACE AND BODY BLEACHING CREAM,400
+vreal,Moisturizer,NUTRIFIRM GEL A 20G,350
+vreal,Moisturizer,NUTRIFIRM GEL B 20G,350
+vreal,Moisturizer,NUTRIFIRM GEL A 30G,600
+vreal,Moisturizer,NUTRIFIRM GEL B 30G,600
+vreal,Moisturizer,NUTRIFIRM GEL 50G,1300
+vreal,Moisturizer,CIVEA CREAM,380
+vreal,Sunblock,DAY CREAM A 20G,350
+vreal,Sunblock,DAY CREAM B 20G,350
+vreal,Sunblock,DAY CREAM A 30G,600
+vreal,Sunblock,DAY CREAM B 30G,600
+vreal,Sunblock,DAY CREAM 50G,1500
+vreal,Sunblock,SUNPROTECT (BEIGE),200
+vreal,Sunblock,SUNPROTECT (PEACH),200
+vreal,Sunblock,REALDOU SUNSCREEN,540
+vreal,Sunblock,REALFORMAGE MOUSSE (PINK),600
+vreal,Sunblock,REALFORMAGE MOUSSE (SKINTONE),600
+vreal,Serum,REALFORMAGE SERUM,850
+vreal,Serum,LIFTING SERUM,850
+vreal,Set,SET A REGULAR,1500
+vreal,Set,SET B REGULAR,1500
+vreal,Set,REGULAR EPI SET,1500
+vreal,Set,REGULAR FBB SET,1500
+vreal,Set,UNDER ARM SET,1200
+vreal,Set,LOTION SET,990
+vreal,Set,POWER SET A,2500
+vreal,Set,POWER SET B,2500
+vreal,Glutathione,TRIZEPATIDE,3500
+vreal,Glutathione,BIOLAGE SMOOTHPROOF,1000
+vreal,Glutathione,CINDYRELLA,1340
+vreal,Glutathione,CINDYRELLA W/SUNBLOCK,1450
+vreal,Glutathione,GLUTAX/IMMUNO BOOST,1050
+vreal,Glutathione,AQUA SKIN,850
+vreal,Glutathione,AQUA DIAMOND PRO,850
+vreal,Glutathione,WHITE & FRESH + ANTI AGING,1499
+vreal,Glutathione,ABSOLUTE,1200
+vreal,Glutathione,SHIRA PUSH,850
+vreal,Glutathione,SHIRA DRIP,1000
+vreal,Glutathione,SAKURA GLOW,1800
+vreal,Glutathione,HIKARI,1340
+vreal,Glutathione,GLUTA GCE,900
+vreal,Glutathione,CLARTE,1200
+vreal,Hair Care,HAIR TONIC,540
+vreal,Hair Care,MYTHIC OIL,1200
+vreal,Hair Care,WAX,150
+vreal,Lotion,GLOW IN WHITE LOTION,450
+vreal,Lotion,REALWHITE LOTION,540
+vreal,Others,DEO SPRAY,350
+vreal,Others,CC CUSHION,540
+vreal,Others,RADIANT DUST,280
+vreal,Others,GIFT VOUCHER,0
+vreal,Salon Products,POMPADOUR WAXX,150
+vreal,Salon Products,PURPLE SHAMPOO,1000
+vreal,Salon Products,PURPLE CONDITIONER,1000
+vreal,Salon Products,ABSOLUTE REPAIR OIL,1200
+vreal,Salon Products,HAIR SPA,1000
+vreal,Salon Products,HAIR MASK,1000
+vreal,Salon Products,ONE MINUTE HYDRATING SHAMPOO,1000
+vreal,Salon Products,ONE MINUTE HYDRATING MASQUE TREATMENT,1000
+bb,BB Products,BIG CINNAMON,170
+bb,BB Products,PEANUT SKINLESS (PLAIN),165
+bb,BB Products,BINANGKAL,13
+bb,BB Products,PEANUT SKINLESS (SPICY),165
+bb,BB Products,BROWNIES,160
+bb,BB Products,PEANUT SKINLESS W/ DILIS,165
+bb,BB Products,BUTTER COOKIES (20PCS),170
+bb,BB Products,PEANUT W/SKIN (ADOBO SPICY),165
+bb,BB Products,CHEESE BUN (14PCS),13
+bb,BB Products,PEANUT W/ SKIN (ADOBO PLAIN),165
+bb,BB Products,CHEESE DOUGNUT,13
+bb,BB Products,MIXED NUTS,165
+bb,BB Products,CHEESE ROCK & ROLL,13
+bb,BB Products,COATED PEANUT,165
+bb,BB Products,CHEESELONG (3PCS),100
+bb,BB Products,PEANUT BUTTER (SMALL),80
+bb,BB Products,CHOCO CHIPS (10PCS),150
+bb,BB Products,PEANUT BUTTER ( MEDIUM),130
+bb,BB Products,CHOCO FLOWER /TUB,150
+bb,BB Products,PEANUT BUTTER (BIG),160
+bb,BB Products,CLASSIC PIANONO / HALF (10PCS),200
+bb,BB Products,TORONES TUB,120
+bb,BB Products,CLASSIC PIANONO / WHOLE (20PCS),380
+bb,BB Products,TORONES SMALL,65
+bb,BB Products,COFFEE BUN,13
+bb,BB Products,TORONES MEDIUM,100
+bb,BB Products,CRINKLES / BOX (12PCS),170
+bb,BB Products,PUTOSEKO (REGULAR),65
+bb,BB Products,DINNER ROLL / TUB,150
+bb,BB Products,PUTOSEKO (FLAVORED),100
+bb,BB Products,DOUGNUT PLAIN,13
+bb,BB Products,PASTILLAS,35
+bb,BB Products,EGG PIE,60
+bb,BB Products,MASCOBADO,150
+bb,BB Products,ENSAYMADA JOLOGS,13
+bb,BB Products,CHICHA POP (SMALL),35
+bb,BB Products,ENSAYMADA MINI,45
+bb,BB Products,CHICHA POP (BIG),70
+bb,BB Products,GARLIC BREAD / TUB,170
+bb,BB Products,CHICHA CORN NUT DILIS,65
+bb,BB Products,GERMAN MONGO,13
+bb,BB Products,TABLIA,150
+bb,BB Products,HOPIA / HALF BOX (20PCS),200
+bb,BB Products,LENG-NGA,35
+bb,BB Products,HOPIA / WHOLE BOX (40PCS),380
+bb,BB Products,BALIKUTCHA,150
+bb,BB Products,JANNAH BANANA LOAF,250
+bb,BB Products,PUSSIT,150
+bb,BB Products,KALIHIM HALF (10PCS),175
+bb,BB Products,CHICHARON BAGNET,190
+bb,BB Products,KALIHIM WHOLE (20PCS),280
+bb,BB Products,BUTCHERON,180
+bb,BB Products,LOAF BREAD,90
+bb,BB Products,KCO,180
+bb,BB Products,MILK BUN (8PCS),130
+bb,BB Products,LETTUCE CHIPS,150
+bb,BB Products,MIXED (PIANONO/HOPIA),380
+bb,BB Products,BANANA CHIPS,70
+bb,BB Products,MONGO LOAF / TUB,170
+bb,BB Products,BARQUILLOS,65
+bb,BB Products,MUFFINS (8PCS),115
+bb,BB Products,KAMOTE CHIPS,70
+bb,BB Products,MUFFINS TUB (16PCS),190
+bb,BB Products,CHICHACORN (BIG) KST,130
+bb,BB Products,MUSHROOM PANDESAL (12PCS),145
+bb,BB Products,CHICHACORN (MEDIUM) KST,80
+bb,BB Products,PANDAN BUN JOLOGS,13
+bb,BB Products,CHICHACORN (SMALL) KST,50
+bb,BB Products,PANDECOCO JOLOGS,13
+bb,BB Products,VIGAN CHICHACORN (BIG),100
+bb,BB Products,PANDESAL BIG (9PCS),90
+bb,BB Products,VIGAN CHICHACORN (MEDIUM),80
+bb,BB Products,PANDESAL SMALL (12PCS),70
+bb,BB Products,VIGAN CHICHACORN (SMALL),35
+bb,BB Products,PINEAPPLE PIE JOLOGS,13
+bb,BB Products,KOK BON CANTON,95
+bb,BB Products,POCKET PANDAN JOLOGS,13
+bb,BB Products,KOK BON CANTON (PANGANAN),65
+bb,BB Products,PORK FLOSS (6PCS),260
+bb,BB Products,KOK BON MIKI,40
+bb,BB Products,PUTOK JOLOGS,13
+bb,BB Products,HONEY BEE (BIG),400
+bb,BB Products,RAINBOW PIANONO (20PCS),330
+bb,BB Products,HONEY BEE (MEDIUM),250
+bb,BB Products,UBE ENSAYMADA / TAB,170
+bb,BB Products,HONEY BEE (SMALL),210
+bb,BB Products,UBE HOPIA (9PCS),130
+bb,BB Products,COFFEE BROWN RICE,300
+bb,BB Products,UBE TWIST JOLOGS,13
+bb,BB Products,BASI,195
+bb,BB Products,UBE BAR,130
+bb,BB Products,SUKA PLAIN (BIG),140
+bb,BB Products,MACARONS(12PCS0,180
+bb,BB Products,SUKA SPICY (BIG),165
+bb,BB Products,PANDAN LOAF,170
+bb,BB Products,SUKA PLAIN (SMALL),65
+bb,BB Products,YEMA TART,30
+bb,BB Products,SUKA SPICY (SMALL),95
+bb,BB Products,BLUBERRY TUB,170
+bb,BB Products,COKE IN CAN,45
+bb,BB Products,UBE LOAF,170
+bb,BB Products,FRUZE TEA,25
+bb,BB Products,BANANA CAKE JOLOGS (ORDY),13
+bb,BB Products,MOUNTAIN DEW (PLASTIC),25
+bb,BB Products,CUPCAKE CUPITOS,13
+bb,BB Products,PEPSI (PLASTIC),25
+bb,BB Products,SLICE MONGO JOLOGS,13
+bb,BB Products,STING (PLASTIC),25
+bb,BB Products,CUSTARD CAKE,350
+bb,BB Products,COKE (PLASTIC),25
+bb,BB Products,CHEESE BREAD,13
+bb,BB Products,SPRITE (PLASTIC),25
+bb,BB Products,UBE ROSE,13
+bb,BB Products,ROYAL (PLASTIC),25
+bb,BB Products,HOTDOG BUN,12
+bb,BB Products,PEPSI (8 ONZ),15
+bb,BB Products,POUCHES (BIG 10PCS),130
+bb,BB Products,SPRITE (8ONZ),15
+bb,BB Products,POUCHES (SMALL 5PCS),70
+bb,BB Products,COKE (8 ONZ),15
+bb,BB Products,CINNAMON RICH,13
+bb,BB Products,ROYAL (8ONZ),15
+bb,BB Products,STRAWBERRY BUN,13
+bb,BB Products,PEPSI (LITRO),50
+bb,BB Products,MINI BREAD,140
+bb,BB Products,COKE (LITRO),50
+bb,BB Products,BURGER BUN,13
+bb,BB Products,ROYAL (LITRO),50
+bb,BB Products,PINEAPPLE TUB,170
+bb,BB Products,SPRITE (LITRO),50
+bb,BB Products,TUNA BUN,45
+bb,BB Products,MOUNTAIN DEW (LITRO),50
+bb,BB Products,FRIED TUNA,45
+bb,BB Products,MOUNTAIN DEW (MEGA),40
+bb,BB Products,HAM AND CHEESE,45
+bb,BB Products,MOUNTAIN DEW (12ONZ),20
+bb,BB Products,BACON W/ EGG,45
+bb,BB Products,CRS (1.5),75
+bb,BB Products,SAUSAGE BUN,45
+bb,BB Products,TROPICANA,20
+bb,BB Products,PIZZA BUN,45
+bb,BB Products,STING,20
+bb,BB Products,CHIZMOZA BUN,45
+bb,BB Products,MINERAL (500ML),20
+bb,BB Products,TORTA,30
+bb,BB Products,BEAR BRAND,35
+bb,BB Products,BOMBOLONI,17
+bb,BB Products,NUTRI BOOST,15
+bb,BB Products,SWEET HEART,13
+bb,BB Products,MINUTE MAID PLASTIC,25
+bb,BB Products,ASSORTED DONUT,17
+bb,BB Products,MINUTE MAID SACHET,15
+bb,BB Products,PUDDING,13
+bb,BB Products,FIT & RIGHT (500ML),35
+bb,BB Products,HAWAIIAN BUN,45
+bb,BB Products,YAKULT,15
+bb,BB Products,HOPIA POUCH SMALL,70
+bb,BB Products,PINEAPPLE IN CAN,45
+bb,BB Products,HOPIA POUCH BIG,130
+bb,BB Products,CHUCKIE BIG,35
+bb,BB Products,CUPCAKE,35
+bb,BB Products,CHUCKIE SMALL,20
+bb,BB Products,JELLY BREAD,27
+bb,BB Products,FRUTY ZINC,35
+bb,BB Products,FRIED MONGO BUN,13
+bb,BB Products,REAL TEA,35
+bb,BB Products,CHEESE MAMON,30
+bb,BB Products,GATORADE,40
+bb,BB Products,CHEESE MONAY,13
+bb,BB Products,KOPIKO,30
+bb,BB Products,SPANISH BREAD,13
+bb,BB Products,INALSEM,130
+bb,BB Products,STRAWBERY TUB,170
+bb,BB Products,BASUKA BIG,180
+bb,BB Products,BREAD BASKET,13
+bb,BB Products,BASUKA SMALL,90
+bb,BB Products,APPLE BREAD TUB,170
+bb,BB Products,URAKA COOKIES,160
+bb,BB Products,MANGO TUB,170
+bb,BB Products,1KG BAGNET,600
+bb,BB Products,MONGGO HOPIA,130
+bb,BB Products,1/2KG BAGNET,300
+bb,BB Products,LONGGANISA,180
+panganan,Panganan Menu,BEEF BURGER,220
+panganan,Panganan Menu,BEEF BURGER + KF,250
+panganan,Panganan Menu,CRISPY CHICKEN BURGER,220
+panganan,Panganan Menu,CRISPY CHICKE BURGER + KF,250
+panganan,Panganan Menu,CHICKEN WRAP,140
+panganan,Panganan Menu,BEEF TACOS,180
+panganan,Panganan Menu,KAMOTE FRIES,160
+panganan,Panganan Menu,BEEF NACHOS SALAD,250
+panganan,Panganan Menu,LUMPIA BITES,160
+panganan,Panganan Menu,LUMPIA + FRIES,280
+panganan,Panganan Menu,KAMOTE FRIES SUPREME,250
+panganan,Panganan Menu,HAM AND CHEESE,155
+panganan,Panganan Menu,BACON AND CHEESE,155
+panganan,Panganan Menu,HOTDOG AND EGG,155
+panganan,Panganan Menu,LUNCHEON MEAT AND EGG,155
+panganan,Panganan Menu,BOMBA PANDESAL,235
+panganan,Panganan Menu,EXTRA RICE,25
+panganan,Panganan Menu,EXTRA FRIED EGG,25
+panganan,Panganan Menu,EXTRA SCRAMBLED EGG,25
+panganan,Panganan Menu,EXTRA CHEESE,15
+panganan,Panganan Menu,BANGSILOG,190
+panganan,Panganan Menu,LONGSILOG,190
+panganan,Panganan Menu,TAPSILOG,200
+panganan,Panganan Menu,BANGNETSILOG,200
+panganan,Panganan Menu,TOCILOG,200
+panganan,Panganan Menu,SISILOG,210
+panganan,Panganan Menu,SAUSAGE SILOG,185
+panganan,Panganan Menu,TODOSILOG,600
+panganan,Panganan Menu,CHEF'S OMELLETE,160
+panganan,Panganan Menu,SIZZLING BAGNET SISIG,300
+panganan,Panganan Menu,SIZZLING SPARE RIBS,450
+panganan,Panganan Menu,SIZZLING IGADO,280
+panganan,Panganan Menu,SIZZLING BISTEK,380
+panganan,Panganan Menu,SIZZLING PORK CHOPS,350
+panganan,Panganan Menu,6 WINGS,160
+panganan,Panganan Menu,12 WINGS,300
+panganan,Panganan Menu,24 WINGS,560
+panganan,Panganan Menu,COMBO WINGS,160
+panganan,Panganan Menu,BAGNET SINIGANG,320
+panganan,Panganan Menu,TINOLA,280
+panganan,Panganan Menu,LOMO-LOMO,300
+panganan,Panganan Menu,BUTTERED VEGETABLES,250
+panganan,Panganan Menu,TOGUE GUISADO,180
+panganan,Panganan Menu,BULANGLANG,220
+panganan,Panganan Menu,BUNGAD FRIED RICE,220
+panganan,Panganan Menu,BUNGAD PANCIT,250
+panganan,Panganan Menu,BUNGAD BIHON,250
+panganan,Panganan Menu,BUNGAD PANCIT-BIHON,250
+panganan,Panganan Menu,CHICKEN TERIYAKI,170
+panganan,Panganan Menu,LIEMPO INASAL,185
+panganan,Panganan Menu,OYSTER GLASE BEEF BOWL,185
+panganan,Panganan Menu,CRISPY PORK DON,185
+panganan,Panganan Menu,CRISPY CHICKEN DON,170
+panganan,Panganan Menu,PORK GINILING BOWL,165
+panganan,Panganan Menu,BEEF GINILING BOWL,175
+panganan,Panganan Menu,CHOP SUEY BOWL,160
+panganan,Panganan Menu,CHICKEN PANDAN,250
+panganan,Panganan Menu,CRISPY CHICKEN POPS,280
+panganan,Panganan Menu,BEEF BROCCOLI,350
+panganan,Panganan Menu,CREAMY BEEF W/ MUSHROOM,350
+panganan,Panganan Menu,UOTD: MEAT - SINGLE ORDER,80
+panganan,Panganan Menu,UOTD: MEAT - CUSTOMER,100
+panganan,Panganan Menu,UOTD: MEAT - STAFF,100
+panganan,Panganan Menu,UOTD: VEGETABLE - SINGLE ORDER CUSTOMER,100
+panganan,Panganan Menu,UOTD: VEGETABLE - WITH RICE CUSTOMER,120
+panganan,Panganan Menu,UOTD: VEGETABLE - SINGLE ORDER STAFF,80
+panganan,Panganan Menu,UOTD: VEGETABLE - WITH RICE STAFF,100
+panganan,Panganan Menu,MERIENDA - 1/2 ORDER,30
+panganan,Panganan Menu,MERIENDA - CUSTOMER,60
+panganan,Panganan Menu,MERIENDA - STAFF,50
+panganan,Panganan Menu,STAFF RICE,15
+panganan,Panganan Menu,STAFF EGG,15
+panganan,Panganan Menu,BREAKFAST (STAFF),20
+panganan,Panganan Menu,BREAKFAST (CUSTOMER),25

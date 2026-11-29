@@ -20,6 +20,7 @@ from api.access.managers import BusinessScopedModel
 # Provisioned for every new Business (and on demand for existing ones).
 DEFAULT_PAYMENT_METHODS = [
     ('CASH', 'Cash'),
+     ('QR', 'QR Code'), 
     ('GCASH', 'GCash'),
     ('MAYA', 'Maya'),
     ('CARD', 'Card'),

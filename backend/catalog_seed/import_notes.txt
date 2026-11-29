@@ -1,0 +1,20 @@
+POS catalog import notes
+========================
+
+Rows written per business:
+  bb         183
+  panganan   74
+  vreal      99
+  vss        163
+
+Category spelling fixed (names of items are never changed):
+  [VSS SERVICES] FACIAL TREAMENT  ->  FACIAL TREATMENT
+  [VSS SERVICES] LASER THREATMENT  ->  LASER TREATMENT
+  [VSS SERVICES] LASER TREAMENT  ->  LASER TREATMENT
+
+To confirm with the client:
+  - [VSS SERVICES] "WHOLE BODY MASSAGE 1HRS W/ VENTUSA" has NO PRICE in the workbook - skipped. Please send the price.
+  - [VSS SERVICES] "FACIAL WITH MASK" appears twice with different prices (1000 in Facial Treatment vs 850 in Microdermabrasion). Kept 1000. Which one is right?
+  - [VSS SERVICES] "EXILIFT FULL LEGS" appears twice with different prices (7500 in Laser Treatment vs 4000 in Laser Treatment). Kept 7500. Which one is right?
+  - [KB] sheet is empty - nothing to import yet.
+  - [AUTOSPA] sheet is empty - nothing to import yet.

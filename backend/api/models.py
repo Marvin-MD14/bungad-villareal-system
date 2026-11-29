@@ -1,5 +1,3 @@
-# backend/api/models.py
-
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -557,10 +555,51 @@ class CustomerFeedback(BusinessScopedQuerySetModel):
     comment = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # --- Reward code issued for leaving feedback ---------------------------
+    # POS comment: "Customer Feedback - with rewards/discount code".
+    # One code per feedback, single use, expires after REWARD_VALID_DAYS.
+    REWARD_PERCENT = 5          # % off the next sale
+    REWARD_VALID_DAYS = 30
+    _CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'   # no 0/O/1/I
+
+    reward_code = models.CharField(max_length=20, unique=True, null=True, blank=True)
+    reward_percent = models.DecimalField(max_digits=5, decimal_places=2, default=5)
+    reward_expires_at = models.DateTimeField(null=True, blank=True)
+    reward_redeemed_at = models.DateTimeField(null=True, blank=True)
+    reward_redeemed_transaction = models.ForeignKey(
+        'Transaction', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='feedback_rewards_used',
+    )
+
     class Meta:
         ordering = ['-created_at']
         verbose_name = "Customer Feedback"
         verbose_name_plural = "Customer Feedbacks"
+
+    @classmethod
+    def _new_reward_code(cls):
+        import secrets
+        for _ in range(20):
+            code = 'FB-' + ''.join(secrets.choice(cls._CODE_ALPHABET) for _ in range(6))
+            if not cls.all_objects.filter(reward_code=code).exists():
+                return code
+        raise RuntimeError('Could not generate a unique reward code')
+
+    def save(self, *args, **kwargs):
+        if not self.reward_code:
+            from datetime import timedelta
+            self.reward_code = self._new_reward_code()
+            self.reward_percent = self.REWARD_PERCENT
+            self.reward_expires_at = timezone.now() + timedelta(days=self.REWARD_VALID_DAYS)
+        super().save(*args, **kwargs)
+
+    def reward_problem(self):
+        """None when the code can still be used, otherwise a short reason."""
+        if self.reward_redeemed_at:
+            return 'This code was already used.'
+        if self.reward_expires_at and self.reward_expires_at < timezone.now():
+            return 'This code has expired.'
+        return None
 
     def __str__(self):
         return f"{self.rating}★ - {self.staff.username if self.staff else 'N/A'}"
@@ -758,3 +797,87 @@ class RewardClaim(models.Model):
 
     def __str__(self):
         return f"{self.reward.customer.full_name} - {self.reward.title}"
+
+    # ============================================================
+# GIFT CERTIFICATE (POS: "Gift Certificate" with serial, tracked)
+# ============================================================
+
+class GiftCertificate(BusinessScopedQuerySetModel):
+    STATUS_CHOICES = [
+        ('ISSUED', 'Issued'),
+        ('REDEEMED', 'Fully used'),
+        ('VOID', 'Void'),
+    ]
+    _SERIAL_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+    business = models.ForeignKey(
+        'api.Business', on_delete=models.CASCADE, null=True, blank=True,
+        related_name='gift_certificates',
+    )
+    serial = models.CharField(max_length=30)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    balance = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='ISSUED')
+    recipient = models.ForeignKey(
+        ClientProfile, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='gift_certificates',
+    )
+    recipient_name = models.CharField(max_length=150, blank=True)
+    given_by = models.CharField(max_length=150, blank=True)
+    issued_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='gift_certificates_issued',
+    )
+    issued_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        unique_together = ('business', 'serial')
+        ordering = ['-issued_at']
+        verbose_name = 'Gift Certificate'
+        verbose_name_plural = 'Gift Certificates'
+
+    @classmethod
+    def _new_serial(cls):
+        import secrets
+        for _ in range(20):
+            serial = 'GC-' + ''.join(secrets.choice(cls._SERIAL_ALPHABET) for _ in range(6))
+            if not cls.all_objects.filter(serial=serial).exists():
+                return serial
+        raise RuntimeError('Could not generate a unique serial')
+
+    def save(self, *args, **kwargs):
+        self.serial = (self.serial or '').strip().upper()
+        if not self.serial:
+            self.serial = self._new_serial()
+        super().save(*args, **kwargs)
+
+    def problem(self):
+        """None when usable, otherwise a short reason."""
+        if self.status == 'VOID':
+            return 'This gift certificate was voided.'
+        if self.status == 'REDEEMED' or self.balance <= 0:
+            return 'This gift certificate has no balance left.'
+        if self.expires_at and self.expires_at < timezone.now():
+            return 'This gift certificate has expired.'
+        return None
+
+    def __str__(self):
+        return f'{self.serial} ({self.balance}/{self.amount})'
+
+
+class GiftCertificateUse(models.Model):
+    """One redemption (a certificate may be used in parts)."""
+    certificate = models.ForeignKey(GiftCertificate, on_delete=models.CASCADE, related_name='uses')
+    transaction = models.ForeignKey(
+        'Transaction', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='gift_certificate_uses',
+    )
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    used_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    used_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-used_at']

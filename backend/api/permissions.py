@@ -1,5 +1,3 @@
-# backend/api/permissions.py
-
 from api.access.context import ensure_business_context
 from rest_framework.permissions import BasePermission
 
@@ -23,8 +21,9 @@ from rest_framework.permissions import BasePermission
 #               grant ticks), except company-level actions — this is what
 #               BRANCH_ADMIN used to be.
 # SUPERVISOR  - a Business Manager who may not add/delete catalog entries.
-# CASHIER     - front-of-house operations: catalogs, clients, rooms,
-#               checkout/void, rewards claiming, own attendance.
+# CASHIER     - front-of-house operations: catalogs, clients, checkout/void,
+#               rewards claiming, gift certificates, own attendance.
+#               Room status / check-in is NOT available to the cashier.
 # STAFF       - customer/room/attendance focused read + room assignments.
 #               Staff do not see transactions, expenses or inventory values.
 # ============================================================
@@ -53,9 +52,7 @@ ROLE_ACTIONS = {
         'ClientProfile:list', 'ClientProfile:retrieve', 'ClientProfile:create',
         'ClientProfile:search', 'ClientProfile:find_by_phone', 'ClientProfile:tier_info',
         'ClientProfile:transactions', 'ClientProfile:feedback', 'ClientProfile:rewards',
-        # --- Room ---
-        'RoomTable:list', 'RoomTable:retrieve', 'RoomTable:available',
-        'RoomTable:occupied', 'RoomTable:check_in', 'RoomTable:check_out',
+        # --- Room: intentionally NOT granted (POS: "Room Status / Checking in - Cashier not available") ---
         # --- Transaction (checkout/void only: raw create/update/destroy are blocked) ---
         'Transaction:list', 'Transaction:retrieve',
         'Transaction:today', 'Transaction:stats', 'Transaction:checkout', 'Transaction:void',
@@ -70,6 +67,10 @@ ROLE_ACTIONS = {
         'Attendance:today', 'Attendance:my_records', 'Attendance:check_in', 'Attendance:check_out',
         # --- Customer Feedback ---
         'CustomerFeedback:list', 'CustomerFeedback:retrieve', 'CustomerFeedback:create',
+        'CustomerFeedback:validate_code', 'CustomerFeedback:redeem',
+        # --- Gift certificates (issue, check serial, redeem; void is for managers) ---
+        'GiftCertificate:list', 'GiftCertificate:retrieve', 'GiftCertificate:create',
+        'GiftCertificate:validate_code', 'GiftCertificate:redeem',
         # --- Expense (view only) ---
         'Expense:list', 'Expense:retrieve',
         # --- Branch Catalog (para sa POS) ---
@@ -153,6 +154,8 @@ ROLE_ACTIONS = {
         'PaymentMethod:list', 'PaymentMethod:retrieve',
         'CashierShift:list', 'CashierShift:retrieve',
         'LoyaltyProgram:list', 'LoyaltyTransaction:list', 'LoyaltyTransaction:retrieve',
+        # --- Gift certificates (money liability: view only) ---
+        'GiftCertificate:list', 'GiftCertificate:retrieve',
     },
 }
 
@@ -415,6 +418,8 @@ UI_CAPABILITY_PROBES = {
     'clients': 'ClientProfile:list',
     'client_manage': 'ClientProfile:create',
     'customer_rewards': 'CustomerReward:list',
+    'gift_certificates': 'GiftCertificate:list',
+    'gift_certificate_manage': 'GiftCertificate:create',
     'rooms': 'RoomTable:list',
     'room_manage': 'RoomTable:check_in',
     'inventory': 'InventoryLevel:list',
@@ -475,6 +480,7 @@ CAPABILITY_GUIDE = {
     'clients': {'label': 'Clients', 'verb': 'look up clients and their history'},
     'client_manage': {'label': None, 'verb': 'add and edit client records'},
     'customer_rewards': {'label': 'Customer Rewards', 'verb': 'claim rewards for customers'},
+    'gift_certificates': {'label': 'Gift Certificates', 'verb': 'issue and track gift certificates'},
     'rooms': {'label': 'Room Status', 'verb': 'watch live room activity'},
     'room_manage': {'label': None, 'verb': 'check rooms in and out'},
     'inventory': {'label': 'Inventory', 'verb': 'view stock levels'},
@@ -493,7 +499,7 @@ CAPABILITY_GUIDE = {
 
 # Nav order the guide lists pages in — mirrors the SPA sidebar, not alphabetical.
 GUIDE_NAV_ORDER = [
-    'dashboard', 'sales', 'clients', 'customer_rewards', 'administration',
+    'dashboard', 'sales', 'clients', 'customer_rewards', 'gift_certificates', 'administration',
     'users', 'rooms', 'inventory', 'audit', 'documentation', 'catalog',
 ]
 
@@ -505,7 +511,7 @@ ROLE_GUIDE_META = {
     'ACCOUNTANT': ('administration', 'the money of every business; no selling or floor duties.'),
     'BUSINESS_MANAGER': ('administration', 'one business, only the branches ticked on its grant (empty ticks = all branches).'),
     'SUPERVISOR': ('dashboard', 'one business like a Business Manager, but the catalog cannot be added to or pruned.'),
-    'CASHIER': ('sales', 'its own register; sales, clients and rooms of its branch only.'),
+    'CASHIER': ('sales', 'its own register; sales, clients and gift certificates of its branch only (no room status).'),
     'STAFF': ('rooms', 'its own branch — clients, rooms and its own attendance; no sales or stock values.'),
 }
 
@@ -556,4 +562,3 @@ def all_role_guides():
     from api.access.models import UserAccess  # local import: app-loading order
 
     return {code: role_guide_for(code) for code, _label in UserAccess.ROLE_CHOICES}
-

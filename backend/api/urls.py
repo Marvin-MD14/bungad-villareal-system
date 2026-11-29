@@ -30,6 +30,8 @@ from .views import (
     CustomerTierViewSet,
     CustomerDetectionViewSet,
     NotificationViewSet,
+    # Gift certificates
+    GiftCertificateViewSet,
 )
 # Unified catalog, business, and access viewsets live in their own domain modules
 from api.catalog.views import (  # noqa: E402
@@ -155,6 +157,11 @@ router.register(r'loyalty-ledger', LoyaltyTransactionViewSet, basename='loyalty-
 # ============================================================
 router.register(r'customer-detection', CustomerDetectionViewSet, basename='customer-detection')
 router.register(r'notifications', NotificationViewSet, basename='notifications')
+
+# ============================================================
+# GIFT CERTIFICATES
+# ============================================================
+router.register(r'gift-certificates', GiftCertificateViewSet, basename='gift-certificates')
 
 # ============================================================
 # DASHBOARD STATS

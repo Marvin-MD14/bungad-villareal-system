@@ -1,5 +1,4 @@
-# backend/api/views.py
-
+import datetime
 import logging
 
 from django.contrib.auth import authenticate
@@ -25,6 +24,7 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, OpenApiType
 from .models import (
     Attendance, AuditLog, Branch,
     ClientProfile, CustomerFeedback, CustomerReward, DailySales, Expense,
+    GiftCertificate, GiftCertificateUse,
     RewardClaim, RoomTable, Transaction, TransactionItem,
     UserProfile,
 )
@@ -45,6 +45,7 @@ from .serializers import (
     AttendanceSerializer, AuditLogSerializer, BranchSerializer,
     ClientProfileSerializer, CompanySerializer, CustomerFeedbackSerializer,
     CustomerRewardSerializer, DailySalesSerializer, ExpenseSerializer,
+    GiftCertificateSerializer,
     RewardClaimSerializer, RoomTableSerializer, TransactionSerializer,
     UserProfileSerializer,
 )
@@ -745,6 +746,27 @@ class TransactionViewSet(ScopedQuerysetMixin, AuditLogMixin, viewsets.ModelViewS
             return []
         return [throttle() for throttle in self.throttle_classes]
 
+    def get_queryset(self):
+        """Optional report filters: ?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD&status=PAID.
+
+        Dates are read in the server's local time zone, so "today" matches the
+        till's day.  Used by the Daily Settlement / Transaction History reports.
+        """
+        queryset = super().get_queryset()
+        params = self.request.query_params
+        for key, lookup in (('date_from', 'created_at__date__gte'), ('date_to', 'created_at__date__lte')):
+            raw = params.get(key)
+            if raw:
+                try:
+                    day = datetime.date.fromisoformat(raw)
+                except ValueError:
+                    raise DRFValidationError({key: 'Use the format YYYY-MM-DD.'})
+                queryset = queryset.filter(**{lookup: day})
+        wanted = params.get('status')
+        if wanted:
+            queryset = queryset.filter(status=wanted.upper())
+        return queryset
+
     def create(self, request, *args, **kwargs):
         """Block raw transaction creation: sales must go through checkout.
 
@@ -1136,6 +1158,61 @@ class CustomerFeedbackViewSet(ScopedQuerysetMixin, AuditLogMixin, viewsets.Model
     queryset = CustomerFeedback.objects.select_related('customer', 'branch').all()
     serializer_class = CustomerFeedbackSerializer
     permission_classes = [RoleBasedPermission]
+
+    @action(detail=False, methods=['get'])
+    def validate_code(self, request):
+        """GET /feedback/validate_code/?code=FB-XXXXXX[&customer=<id>]
+
+        Always answers 200 with ``valid`` true/false so the POS can show the
+        reason without treating a mistyped code as an error.
+        """
+        code = (request.query_params.get('code') or '').strip().upper()
+        if not code:
+            return Response({'valid': False, 'reason': 'Enter a reward code.'})
+        feedback = self.get_queryset().filter(reward_code=code).first()
+        if feedback is None:
+            return Response({'valid': False, 'reason': 'Code not found.'})
+        customer_id = request.query_params.get('customer')
+        if customer_id and feedback.customer_id and str(feedback.customer_id) != str(customer_id):
+            return Response({'valid': False, 'reason': 'This code belongs to another customer.'})
+        problem = feedback.reward_problem()
+        if problem:
+            return Response({'valid': False, 'reason': problem})
+        return Response({
+            'valid': True,
+            'code': feedback.reward_code,
+            'percent': str(feedback.reward_percent),
+            'customer': feedback.customer_id,
+            'customer_name': feedback.customer.full_name if feedback.customer else None,
+            'expires_at': feedback.reward_expires_at,
+        })
+
+    @action(detail=False, methods=['post'])
+    def redeem(self, request):
+        """POST /feedback/redeem/ {code, transaction?} - single use.
+
+        The conditional UPDATE is what makes it race-safe: only one request can
+        flip ``reward_redeemed_at`` from NULL, so a code can never be used twice.
+        """
+        code = (request.data.get('code') or '').strip().upper()
+        feedback = self.get_queryset().filter(reward_code=code).first() if code else None
+        if feedback is None:
+            return Response({'redeemed': False, 'detail': 'Code not found.'}, status=status.HTTP_404_NOT_FOUND)
+        problem = feedback.reward_problem()
+        if problem:
+            return Response({'redeemed': False, 'detail': problem}, status=status.HTTP_400_BAD_REQUEST)
+        txn = None
+        txn_id = request.data.get('transaction')
+        if txn_id:
+            txn = Transaction.objects.filter(pk=txn_id).first()
+        updated = CustomerFeedback.all_objects.filter(
+            pk=feedback.pk, reward_redeemed_at__isnull=True,
+        ).update(reward_redeemed_at=timezone.now(), reward_redeemed_transaction=txn)
+        if not updated:
+            return Response({'redeemed': False, 'detail': 'This code was already used.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        self._log_action('UPDATE', feedback, f'Redeemed feedback reward {code}')
+        return Response({'redeemed': True, 'code': code, 'percent': str(feedback.reward_percent)})
 
     @action(detail=False, methods=['get'])
     def stats(self, request):
@@ -1834,3 +1911,105 @@ class NotificationViewSet(viewsets.ViewSet):
             alerts.append(alert)
 
         return Response(alerts)
+
+
+# ============================================================
+# GIFT CERTIFICATE VIEWSET
+# ============================================================
+
+class GiftCertificateViewSet(ScopedQuerysetMixin, AuditLogMixin, viewsets.ModelViewSet):
+    """Issue + track gift certificates by serial. No edit/delete: void instead."""
+    queryset = GiftCertificate.objects.select_related('recipient', 'issued_by').prefetch_related(
+        'uses__transaction', 'uses__used_by',
+    )
+    serializer_class = GiftCertificateSerializer
+    permission_classes = [RoleBasedPermission]
+    http_method_names = ['get', 'post', 'head', 'options']
+
+    def perform_create(self, serializer):
+        ensure_business_context(self.request)
+        business = getattr(self.request, 'business', None)
+        if business is None:
+            raise DRFValidationError({'detail': 'Select a business first.'})
+        serial = serializer.validated_data.get('serial')
+        if serial and GiftCertificate.all_objects.filter(business=business, serial=serial).exists():
+            raise DRFValidationError({'serial': 'This serial is already in use.'})
+        instance = serializer.save(
+            business=business,
+            issued_by=self.request.user,
+            balance=serializer.validated_data['amount'],
+        )
+        self._log_action('CREATE', instance, f'Issued gift certificate {instance.serial} ({instance.amount})')
+
+    @action(detail=False, methods=['get'])
+    def validate_code(self, request):
+        """GET /gift-certificates/validate_code/?serial=GC-XXXX  (always 200)."""
+        serial = (request.query_params.get('serial') or '').strip().upper()
+        if not serial:
+            return Response({'valid': False, 'reason': 'Enter the gift certificate serial.'})
+        gc = self.get_queryset().filter(serial=serial).first()
+        if gc is None:
+            return Response({'valid': False, 'reason': 'Serial not found.'})
+        problem = gc.problem()
+        if problem:
+            return Response({'valid': False, 'reason': problem})
+        return Response({
+            'valid': True,
+            'serial': gc.serial,
+            'amount': str(gc.amount),
+            'balance': str(gc.balance),
+            'recipient_name': gc.recipient.full_name if gc.recipient_id else gc.recipient_name,
+            'expires_at': gc.expires_at,
+        })
+
+    @action(detail=False, methods=['post'])
+    def redeem(self, request):
+        """POST {serial, amount, transaction?} - deducts from the balance (partial use allowed)."""
+        serial = (request.data.get('serial') or '').strip().upper()
+        try:
+            amount = Decimal(str(request.data.get('amount')))
+        except Exception:  # noqa: BLE001
+            return Response({'redeemed': False, 'detail': 'Amount is required.'}, status=400)
+        if amount <= 0:
+            return Response({'redeemed': False, 'detail': 'Amount must be more than zero.'}, status=400)
+
+        found = self.get_queryset().filter(serial=serial).first() if serial else None
+        if found is None:
+            return Response({'redeemed': False, 'detail': 'Serial not found.'}, status=404)
+
+        txn = None
+        txn_id = request.data.get('transaction')
+        if txn_id:
+            txn = Transaction.objects.filter(pk=txn_id).first()
+
+        with db_transaction.atomic():
+            # Lock the row so two tills cannot spend the same balance twice.
+            gc = GiftCertificate.all_objects.select_for_update().get(pk=found.pk)
+            problem = gc.problem()
+            if problem:
+                return Response({'redeemed': False, 'detail': problem}, status=400)
+            if amount > gc.balance:
+                return Response(
+                    {'redeemed': False, 'detail': f'Only {gc.balance} is left on this certificate.'},
+                    status=400,
+                )
+            gc.balance -= amount
+            if gc.balance <= 0:
+                gc.status = 'REDEEMED'
+            gc.save(update_fields=['balance', 'status'])
+            GiftCertificateUse.objects.create(
+                certificate=gc, transaction=txn, amount=amount, used_by=request.user,
+            )
+        self._log_action('UPDATE', gc, f'Redeemed {amount} from gift certificate {gc.serial}')
+        return Response({'redeemed': True, 'serial': gc.serial, 'balance': str(gc.balance), 'status': gc.status})
+
+    @action(detail=True, methods=['post'])
+    def void(self, request, pk=None):
+        gc = self.get_object()
+        if gc.status != 'ISSUED':
+            return Response({'detail': 'Only an active certificate can be voided.'}, status=400)
+        gc.status = 'VOID'
+        gc.voided_at = timezone.now()
+        gc.save(update_fields=['status', 'voided_at'])
+        self._log_action('UPDATE', gc, f'Voided gift certificate {gc.serial}')
+        return Response(self.get_serializer(gc).data)

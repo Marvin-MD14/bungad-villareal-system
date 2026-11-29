@@ -49,14 +49,16 @@ def checkout(
     idempotency_key=None,
     notes='',
     payments=None,
+    payment_method='CASH',
     shift=None,
 ):
     """Unified atomic checkout service across all businesses.
 
     ``payments`` is an optional list of tender specs
     (``{'method': <id or code>, 'amount': ..., 'tendered': ..., 'reference': ...}``)
-    whose amounts must add up to the total; without it a single CASH tender of
-    ``amount_paid`` is recorded, so every receipt always decomposes into
+    whose amounts must add up to the total; without it a single tender of
+    ``amount_paid`` is recorded using ``payment_method`` (CASH by default; the POS
+    sends CASH / QR / CARD), so every receipt always decomposes into
     ``Payment`` rows.  ``shift`` pins the sale (and its tenders) to a till
     session; when omitted the cashier's open shift at this branch is attached.
     """
@@ -148,8 +150,8 @@ def checkout(
     # Every sale decomposes into Payment rows. With an explicit `payments`
     # list each tender must be positive, tender >= applied amount, and the
     # applied amounts must add up to the receipt total. Without one, the
-    # legacy `amount_paid` becomes a single CASH tender so old clients keep
-    # working unchanged.
+    # legacy `amount_paid` becomes a single tender (``payment_method``, CASH by
+    # default) so old clients keep working unchanged.
     payment_specs = []
     if payments:
         for entry in payments:
@@ -175,7 +177,10 @@ def checkout(
     else:
         if amount_paid > 0 and total > 0:
             payment_specs = [{
-                'method': 'CASH', 'amount': total, 'tendered': amount_paid, 'reference': '',
+                'method': payment_method or 'CASH',
+                'amount': total,
+                'tendered': amount_paid,
+                'reference': '',
             }]
         tendered_total = amount_paid
     if tendered_total < total:
@@ -513,4 +518,3 @@ def adjust_stock(*, branch, item, new_quantity, reason='ADJUST', reference='', u
         created_by=user,
     )
     return inv
-

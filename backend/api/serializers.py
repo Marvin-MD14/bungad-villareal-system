@@ -8,6 +8,7 @@ from .models import (
     Transaction, TransactionItem, DailySales, UserProfile,
     Attendance, CustomerFeedback, Expense, AuditLog,
     CustomerReward, RewardClaim,
+    GiftCertificate, GiftCertificateUse,
 )
 from .catalog.models import Item, Category, InventoryLevel
 from .business.models import Business
@@ -569,6 +570,11 @@ class CustomerFeedbackSerializer(serializers.ModelSerializer):
             'id', 'customer', 'transaction', 'branch', 'staff',
             'rating', 'comment', 'created_at',
             'customer_name', 'staff_name', 'branch_name',
+            'reward_code', 'reward_percent', 'reward_expires_at', 'reward_redeemed_at',
+        ]
+        # The code is issued by the server; clients can never set or reuse one.
+        read_only_fields = [
+            'reward_code', 'reward_percent', 'reward_expires_at', 'reward_redeemed_at',
         ]
 
     def validate_branch(self, branch):
@@ -608,6 +614,49 @@ class AuditLogSerializer(serializers.ModelSerializer):
             'description', 'ip_address', 'request_id', 'user_agent', 'created_at',
             'user_name', 'branch_name',
         ]
+
+
+# ============================================================
+# GIFT CERTIFICATES (POS: "Gift Certificate" with serial, tracked)
+# ============================================================
+
+class GiftCertificateUseSerializer(serializers.ModelSerializer):
+    transaction_number = serializers.CharField(source='transaction.transaction_number', read_only=True)
+    used_by_name = serializers.CharField(source='used_by.username', read_only=True)
+
+    class Meta:
+        model = GiftCertificateUse
+        fields = ['id', 'amount', 'transaction', 'transaction_number', 'used_by_name', 'used_at']
+
+
+class GiftCertificateSerializer(serializers.ModelSerializer):
+    recipient_display = serializers.SerializerMethodField()
+    issued_by_name = serializers.CharField(source='issued_by.username', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    uses = GiftCertificateUseSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = GiftCertificate
+        fields = [
+            'id', 'serial', 'amount', 'balance', 'status', 'status_display',
+            'recipient', 'recipient_name', 'recipient_display', 'given_by',
+            'issued_by', 'issued_by_name', 'issued_at', 'expires_at', 'voided_at',
+            'notes', 'uses',
+        ]
+        read_only_fields = ['balance', 'status', 'issued_by', 'issued_at', 'voided_at']
+        validators = []  # serial uniqueness is checked per business in the viewset
+        extra_kwargs = {'serial': {'required': False, 'allow_blank': True}}
+
+    def get_recipient_display(self, obj):
+        return obj.recipient.full_name if obj.recipient_id else obj.recipient_name
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('Amount must be more than zero.')
+        return value
+
+    def validate_serial(self, value):
+        return (value or '').strip().upper()
 
 
 # ============================================================

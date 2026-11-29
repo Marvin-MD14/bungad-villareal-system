@@ -20,9 +20,7 @@ class UserAccess(models.Model):
     """
     COMPANY_ROLES = {'SUPERADMIN', 'OWNER', 'COMPANY_ADMIN', 'ACCOUNTANT'}
     ROLE_CHOICES = [
-        # SUPERADMIN operates the platform (creates/retires businesses, business
-        # types and access grants). OWNER runs the company itself. They were
-        # merged into one code in §6.3 and are separate again: their jobs differ.
+     
         ('SUPERADMIN', 'Superadmin'),
         ('OWNER', 'Owner'),
         ('COMPANY_ADMIN', 'Company Admin'),
