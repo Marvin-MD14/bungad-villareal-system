@@ -4,7 +4,7 @@ import {
   LogIn, Zap, MessageSquare, LineChart, Lock,
   MapPin, CheckCircle, Clock, AlertTriangle, FileText,
   Crown, Sparkles, Building2, Layers, Award,
-  Scissors, Users, Mail, ArrowRight,
+  Scissors, Users, Mail, ArrowRight, Eye, EyeOff, User,
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../utils/api';
@@ -18,10 +18,11 @@ import { PORTALS, portalForLoginPath, normalizeRole } from '../utils/portals';
 // to the tenant that owns them. The only actions are the contextual logins.
 //
 // Every role has its own login URL (see utils/portals.js):
-//   /login                  main login (any role; staff are routed automatically)
+//   /login                  main login: employees (cashier, staff) -> /employee-portal
 //   /cashierportal/login    cashiers only  -> /pos (full-screen, no sidebar)
 //   /employee-portal/login  cashier / staff / manager -> /employee-portal
-//   /admin/login            admin & managers -> /admin
+//   /admin/login            superadmin (company admin, accountant) -> /admin
+//   /manager/login          business manager -> /admin
 //   /owner/login            owner -> /owner
 // "/" stays the marketing page; its Login buttons go to /login.
 // -----------------------------------------------------------------------------
@@ -176,7 +177,7 @@ export default function LandingPage({ onLoginSuccess }) {
   // Optional role key sends the visitor to that role's own login URL.
   const LOGIN_URL_FOR = {
     admin: PORTALS.admin.path,
-    manager: PORTALS.admin.path,
+    manager: PORTALS.manager.path,
     owner: PORTALS.owner.path,
     cashier: PORTALS.cashier.path,
     staff: PORTALS.main.path, // staff: automatic via the main login
@@ -533,7 +534,7 @@ export default function LandingPage({ onLoginSuccess }) {
             <Step
               number="1"
               title="Sign in with your role"
-              description="Each team member logs in through their own route: /admin/login, /owner/login, /cashier/login, /staff/login."
+              description="Employees sign in at /login. Cashiers open the POS only through /cashierportal/login. Business managers use /manager/login, owners /owner/login and the superadmin /admin/login."
               delay={0}
             />
             <Step
@@ -568,17 +569,24 @@ export default function LandingPage({ onLoginSuccess }) {
               </button>
               <button
                 type="button"
-                onClick={() => openLogin()}
+                onClick={() => openLogin('manager')}
+                className="rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs px-6 py-3.5 transition-all shadow-lg shadow-indigo-900/40"
+              >
+                Login as Business Manager
+              </button>
+              <button
+                type="button"
+                onClick={() => openLogin('cashier')}
                 className="rounded-xl bg-gradient-to-r from-amber-300 to-amber-400 hover:from-amber-400 hover:to-amber-500 text-purple-950 font-bold text-xs px-6 py-3.5 shadow-lg shadow-amber-500/30 transition-all"
               >
-                Login as Cashier
+                Login as Cashier (POS)
               </button>
               <button
                 type="button"
                 onClick={() => openLogin('staff')}
                 className="rounded-xl border border-white/30 hover:border-amber-300 hover:text-amber-300 text-white font-bold text-xs px-6 py-3.5 transition-all"
               >
-                Login as Staff
+                Login as Staff / Employee
               </button>
             </div>
           </Reveal>
@@ -694,6 +702,73 @@ export default function LandingPage({ onLoginSuccess }) {
 
 
 // ---- Dedicated login screen (one per portal URL) -----------------------------
+// What each login page tells the visitor on the left-hand side.
+const PORTAL_INFO = {
+  main: {
+    icon: <Users size={22} />,
+    tag: 'Employee Login',
+    points: [
+      'See your own attendance and time records',
+      'Check your profile and work information',
+      'Cashiers: the POS opens only through the Cashier Portal',
+    ],
+  },
+  cashier: {
+    icon: <Zap size={22} />,
+    tag: 'Cashier Portal',
+    points: [
+      'Opens the Point of Sale in full-screen',
+      'Split payments, hold / resume and loyalty discounts',
+      'Printable receipts for every sale',
+    ],
+  },
+  employee: {
+    icon: <Users size={22} />,
+    tag: 'Employee Portal',
+    points: [
+      'See your own attendance and time records',
+      'Check your profile and work information',
+      'Available to cashiers, staff and managers',
+    ],
+  },
+  manager: {
+    icon: <Building2 size={22} />,
+    tag: 'Business Manager',
+    points: [
+      'Dashboard of your own business',
+      'Sales, stock, rooms and staff in one place',
+      'Reports and a full audit trail',
+    ],
+  },
+  admin: {
+    icon: <Shield size={22} />,
+    tag: 'Superadmin Workspace',
+    points: [
+      'Every business on the platform',
+      'Users, roles and access control',
+      'Audit logs and compliance records',
+    ],
+  },
+  owner: {
+    icon: <Crown size={22} />,
+    tag: 'Owner Dashboard',
+    points: [
+      'Company-wide sales and analytics',
+      'Compare every business side by side',
+      'One screen for the whole group',
+    ],
+  },
+};
+
+// Pills that let the visitor hop to another login page.
+const LOGIN_SWITCH = [
+  { key: 'main', label: 'Employee', icon: <Users size={12} /> },
+  { key: 'cashier', label: 'Cashier POS', icon: <Zap size={12} /> },
+  { key: 'manager', label: 'Business Manager', icon: <Building2 size={12} /> },
+  { key: 'admin', label: 'Superadmin', icon: <Shield size={12} /> },
+  { key: 'owner', label: 'Owner', icon: <Crown size={12} /> },
+];
+
 function PortalLogin({ portal, onLoginSuccess }) {
   const navigate = useNavigate();
   const firstKey = portal.defaultAccount;
@@ -703,22 +778,25 @@ function PortalLogin({ portal, onLoginSuccess }) {
     password: DEMO_ACCOUNTS[firstKey].password,
   });
   const [loginError, setLoginError] = useState('');
+  const [wrongPath, setWrongPath] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const accounts = portal.accounts.map((key) => ({ key, ...DEMO_ACCOUNTS[key] }));
+  const info = PORTAL_INFO[portal.key] || PORTAL_INFO.main;
 
   const quickPick = (key) => {
     const account = DEMO_ACCOUNTS[key];
     setLoginRole(key);
     setLoginError('');
+    setWrongPath('');
     setLoginForm({ username: account.username, password: account.password });
   };
 
   // Which login page *does* this role belong on? (used for the "wrong portal" hint)
   const correctPathFor = (roleCode) => {
-    const match = ['cashier', 'admin', 'owner']
-      .map((k) => PORTALS[k])
-      .find((p) => p.roles.includes(roleCode));
+    if (PORTALS.main.roles.includes(roleCode)) return PORTALS.main.path;
+    const match = [PORTALS.admin, PORTALS.manager, PORTALS.owner].find((p) => p.roles.includes(roleCode));
     return match ? match.path : PORTALS.main.path;
   };
 
@@ -726,6 +804,7 @@ function PortalLogin({ portal, onLoginSuccess }) {
     e.preventDefault();
     setBusy(true);
     setLoginError('');
+    setWrongPath('');
     try {
       const response = await fetch(`${API_BASE_URL}/auth/login/`, {
         method: 'POST',
@@ -742,9 +821,8 @@ function PortalLogin({ portal, onLoginSuccess }) {
       // onLoginSuccess, so a wrong-portal attempt leaves no token behind.
       const roleCode = normalizeRole(data.user?.role_code || data.user?.role);
       if (portal.roles && !portal.roles.includes(roleCode)) {
-        setLoginError(
-          `This is the ${portal.title} login. Your account belongs on ${correctPathFor(roleCode)}.`,
-        );
+        setWrongPath(correctPathFor(roleCode));
+        setLoginError(`This is the ${portal.title} login. Your account belongs on a different login page.`);
         return;
       }
       onLoginSuccess(data);
@@ -756,106 +834,265 @@ function PortalLogin({ portal, onLoginSuccess }) {
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center bg-gradient-to-br from-[#1b0838] via-purple-900 to-indigo-950 p-4">
+    // overflow-hidden clips the decorative glows, so the page is exactly one screen
+    // tall (or taller only when the content needs it) and never shows empty space.
+    <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-[#1b0838] via-purple-900 to-indigo-950 font-sans">
+      {/* decorative layers: same family as the home page hero */}
       <div className="pointer-events-none absolute inset-0 opacity-60" style={DOT_GRID} />
-      <div className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl max-h-[95vh] overflow-y-auto">
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          title="Back to home"
-          className="absolute top-4 right-4 text-white/80 hover:text-white z-10"
-        >
-          <X size={20} />
-        </button>
+      <div className="pointer-events-none absolute -top-40 -left-40 h-[520px] w-[520px] rounded-full bg-fuchsia-600/30 blur-[120px]" />
+      <div className="pointer-events-none absolute top-1/3 -right-40 h-[560px] w-[560px] rounded-full bg-indigo-500/30 blur-[130px]" />
+      <div className="pointer-events-none absolute -bottom-40 left-1/3 h-[420px] w-[420px] rounded-full bg-amber-400/15 blur-[120px]" />
 
-        <div className="rounded-t-2xl bg-gradient-to-r from-purple-800 to-indigo-700 px-6 py-5 text-white">
-          <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-white px-2 py-1.5 shadow-sm">
-              <img src="/villareal-logo.png" alt="Villareal" className="h-10 w-auto max-w-[120px] object-contain" />
+      {/* ============ HEADER ============ */}
+      <header className="relative z-20 border-b border-white/10 bg-gradient-to-r from-[#1b0838]/95 via-purple-950/95 to-indigo-950/95 backdrop-blur-md shadow-lg shadow-purple-950/30">
+        <div className={`${CONTAINER} py-3 flex items-center justify-between`}>
+          <button type="button" onClick={() => navigate('/')} className="flex items-center gap-4 text-left" title="Back to home">
+            <div className="rounded-2xl bg-white px-4 py-2 shadow-lg shadow-black/20 ring-2 ring-amber-300/60">
+              <img src="/villareal-logo.png" alt="Villareal Salon & Spa" className="h-12 w-auto max-w-[210px] object-contain" />
             </div>
-            <div>
-              <h2 className="text-base font-bold">{portal.title}</h2>
-              <p className="text-[11px] text-purple-100">{portal.subtitle}</p>
+            <div className="hidden sm:block border-l border-white/20 pl-4">
+              <h1 className="text-white font-extrabold text-xl leading-none">Bungad &amp; Villareal</h1>
+              <p className="text-amber-300 text-[10px] font-semibold tracking-[0.25em] mt-1.5">MANAGEMENT SYSTEM</p>
             </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2 text-sm font-semibold text-purple-100 transition-colors hover:border-amber-300 hover:text-amber-300"
+          >
+            <Home size={16} /> Back to Home
+          </button>
+        </div>
+      </header>
+
+      {/* ============ SPLIT LAYOUT: brand on the left, login on the right ============ */}
+      <main className={`${CONTAINER} relative z-10 grid flex-1 items-center gap-10 py-8 lg:grid-cols-[1.1fr_0.9fr] lg:py-10 xl:gap-20`}>
+        {/* ---- left ---- */}
+        <div className="order-2 lg:order-1">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 backdrop-blur-sm">
+            <MapPin size={14} className="text-amber-300" />
+            <span className="text-purple-100 text-xs font-semibold tracking-wide">BUNGAD &amp; VILLAREAL — OFFICIAL SYSTEM</span>
+          </div>
+
+          <h2 className="mb-5 text-4xl font-extrabold leading-[1.05] tracking-tight text-white md:text-5xl xl:text-6xl 2xl:text-7xl">
+            Bungad &amp; Villareal{' '}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-300 to-fuchsia-300">
+              Management System
+            </span>
+          </h2>
+
+          <p className="mb-7 max-w-2xl text-base leading-relaxed text-purple-100/80 md:text-lg">
+            A modern, AI-powered management platform for the Bungad &amp; Villareal Group —
+            POS, inventory, loyalty, and staff in one secure system.
+          </p>
+
+          {/* what THIS login is for */}
+          <div className="mb-7 max-w-xl rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur-sm">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300 to-amber-500 text-purple-950 shadow-lg shadow-amber-500/30">
+                {info.icon}
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-amber-300">You are signing in to</p>
+                <p className="text-lg font-extrabold text-white">{info.tag}</p>
+              </div>
+            </div>
+            <ul className="mt-4 space-y-2.5">
+              {info.points.map((point) => (
+                <li key={point} className="flex items-start gap-2.5 text-sm text-purple-50/90">
+                  <CheckCircle size={16} className="mt-0.5 shrink-0 text-lime-300" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="grid max-w-xl grid-cols-2 gap-3">
+            {[
+              { icon: <Zap size={18} />, label: 'Real-Time POS' },
+              { icon: <MessageSquare size={18} />, label: 'SMS Notifications' },
+              { icon: <LineChart size={18} />, label: 'Real-Time Analytics' },
+              { icon: <Lock size={18} />, label: 'Secure Records' },
+            ].map((f) => (
+              <div
+                key={f.label}
+                className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm transition-colors hover:bg-white/15"
+              >
+                <span className="text-amber-300">{f.icon}</span>
+                <span className="text-sm font-semibold text-white">{f.label}</span>
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="p-6 space-y-4">
-          {accounts.length > 1 && (
-            <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Demo Accounts — click to fill</p>
-              <div className="space-y-1.5">
-                {accounts.map((acc) => (
-                  <button
-                    key={acc.key}
-                    type="button"
-                    onClick={() => quickPick(acc.key)}
-                    className={`w-full text-left rounded-xl border px-3 py-2 transition-all flex items-center gap-3 ${
-                      loginRole === acc.key
-                        ? 'bg-purple-50 border-purple-300 text-purple-900'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:border-purple-200'
-                    }`}
-                  >
-                    <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${loginRole === acc.key ? 'bg-purple-200 text-purple-700' : 'bg-slate-200 text-slate-500'}`}>
-                      {acc.icon}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold">{acc.label}</span>
-                        {loginRole === acc.key && (
-                          <span className="text-[9px] font-bold text-purple-600 uppercase tracking-wide">Selected</span>
-                        )}
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-mono truncate">{acc.username}</p>
+        {/* ---- right: the login card, framed like the hero card on the home page ---- */}
+        <div className="order-1 lg:order-2 relative mx-auto w-full max-w-md lg:max-w-[480px]">
+          <div className="absolute -inset-6 rounded-[2.5rem] bg-gradient-to-br from-fuchsia-500/40 via-purple-500/30 to-amber-300/40 blur-2xl" />
+          <div className="pointer-events-none absolute -top-8 -right-8 h-32 w-32 rounded-full border-2 border-amber-300/40" />
+          <div className="pointer-events-none absolute -bottom-10 -left-10 h-44 w-44 rounded-full border-2 border-lime-300/30" />
+
+          <div className="relative rounded-[2rem] bg-gradient-to-br from-amber-300 via-fuchsia-400 to-lime-300 p-[3px] shadow-2xl shadow-black/40">
+            <div className="relative overflow-hidden rounded-[calc(2rem-3px)] bg-white">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                title="Back to home"
+                className="absolute top-4 right-4 z-10 text-white/80 hover:text-white"
+              >
+                <X size={20} />
+              </button>
+
+              {/* card header */}
+              <div className="relative overflow-hidden bg-gradient-to-r from-purple-800 to-indigo-700 px-6 py-5 text-white">
+                <div className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-white/10" />
+                <div className="relative flex items-center gap-3">
+                  <div className="rounded-lg bg-white px-2 py-1.5 shadow-sm">
+                    <img src="/villareal-logo.png" alt="Villareal" className="h-10 w-auto max-w-[120px] object-contain" />
+                  </div>
+                  <div className="pr-6">
+                    <h2 className="text-base font-bold">{portal.title}</h2>
+                    <p className="text-[11px] text-purple-100">{portal.subtitle}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4 p-6">
+                {accounts.length > 1 && (
+                  <div>
+                    <p className="mb-2 text-[10px] font-bold uppercase text-slate-400">Demo Accounts — click to fill</p>
+                    <div className="space-y-1.5">
+                      {accounts.map((acc) => (
+                        <button
+                          key={acc.key}
+                          type="button"
+                          onClick={() => quickPick(acc.key)}
+                          className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-all ${
+                            loginRole === acc.key
+                              ? 'border-purple-300 bg-purple-50 text-purple-900 shadow-sm'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-purple-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${loginRole === acc.key ? 'bg-purple-200 text-purple-700' : 'bg-slate-200 text-slate-500'}`}>
+                            {acc.icon}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold">{acc.label}</span>
+                              {loginRole === acc.key && (
+                                <span className="text-[9px] font-bold uppercase tracking-wide text-purple-600">Selected</span>
+                              )}
+                            </div>
+                            <p className="truncate font-mono text-[10px] text-slate-400">{acc.username}</p>
+                          </div>
+                        </button>
+                      ))}
                     </div>
+                  </div>
+                )}
+
+                <form onSubmit={submitLogin} className="space-y-4">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600">Username</label>
+                    <div className="relative">
+                      <User size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        value={loginForm.username}
+                        onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })}
+                        className="w-full rounded-lg border border-slate-200 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-purple-500 focus:ring-2 focus:ring-purple-200"
+                        placeholder="Enter your username"
+                        autoComplete="username"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600">Password</label>
+                    <div className="relative">
+                      <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        value={loginForm.password}
+                        onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                        className="w-full rounded-lg border border-slate-200 py-2.5 pl-10 pr-11 text-sm outline-none transition focus:border-purple-500 focus:ring-2 focus:ring-purple-200"
+                        placeholder="Enter your password"
+                        autoComplete="current-password"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        title={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-purple-600"
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {loginError && (
+                    <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-600">
+                      {loginError}
+                      {wrongPath && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(wrongPath)}
+                          className="mt-2 block font-bold underline"
+                        >
+                          Go to the right login →
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 py-3 font-bold text-white shadow-lg shadow-purple-600/30 transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    {busy ? 'Signing in…' : (<>Sign In <ArrowRight size={16} /></>)}
                   </button>
-                ))}
+                </form>
+
+                <p className="text-center text-[10px] text-slate-400">Demo credentials are for local development only.</p>
+
+                {/* hop to another login page */}
+                <div className="border-t border-slate-100 pt-4">
+                  <p className="mb-2 text-center text-[10px] font-bold uppercase tracking-wider text-slate-400">Other logins</p>
+                  <div className="flex flex-wrap justify-center gap-1.5">
+                    {LOGIN_SWITCH.map((item) => {
+                      const current = item.key === portal.key;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          disabled={current}
+                          onClick={() => navigate(PORTALS[item.key].path)}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all ${
+                            current
+                              ? 'cursor-default border-purple-300 bg-purple-100 text-purple-800'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-purple-300 hover:bg-purple-50 hover:text-purple-800'
+                          }`}
+                        >
+                          {item.icon} {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
-          )}
-
-          <form onSubmit={submitLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Username</label>
-              <input
-                type="text"
-                value={loginForm.username}
-                onChange={(e) => setLoginForm({ ...loginForm, username: e.target.value })}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-purple-500"
-                placeholder="Enter your username"
-                autoComplete="username"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Password</label>
-              <input
-                type="password"
-                value={loginForm.password}
-                onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-purple-500"
-                placeholder="Enter your password"
-                autoComplete="current-password"
-                required
-              />
-            </div>
-
-            {loginError && (
-              <div className="bg-rose-50 border border-rose-200 text-rose-600 text-xs p-3 rounded-lg">{loginError}</div>
-            )}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {busy ? 'Signing in…' : (<>Sign In <ArrowRight size={16} /></>)}
-            </button>
-          </form>
-
-          <p className="text-[10px] text-slate-400 text-center">Demo credentials are for local development only.</p>
+          </div>
         </div>
-      </div>
+      </main>
+
+      {/* ============ SLIM FOOTER ============ */}
+      <footer className="relative z-10 border-t border-white/10 bg-black/20 backdrop-blur-sm">
+        <div className={`${CONTAINER} flex flex-col items-center justify-between gap-1 py-3 text-center text-[11px] text-purple-200/70 sm:flex-row`}>
+          <span>© {new Date().getFullYear()} Bungad &amp; Villareal Group. All rights reserved.</span>
+          <span className="flex items-center gap-1.5"><Lock size={12} /> SSL Secured • 24/7 Available</span>
+        </div>
+      </footer>
     </div>
   );
 }

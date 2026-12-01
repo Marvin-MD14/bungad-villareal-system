@@ -7,14 +7,14 @@ import CashierPOS from './components/CashierPOS';
 import ReportsPage from './components/ReportsPage';
 import GiftCertificatesPage from './components/GiftCertificatesPage';
 import CustomersRewardsPage from './components/CustomersRewardsPage';
-import DocumentationPage from './components/DocumentationPage';
 import AvailabilityMatrixPage from './components/AvailabilityMatrixPage';
 import BusinessContextBadge from './components/BusinessContextBadge';
 import LandingPage from './components/LandingPage';
 import EmployeePortal from './components/EmployeePortal';
+import AttendanceManagement from './components/AttendanceManagement';
 import {
   normalizeRole, homeForRole, landingAfterLogin, canVisit,
-  loginPathFor, isPortalLoginPath,
+  loginPathFor, isPortalLoginPath, portalForLoginPath,
 } from './utils/portals';
 import {
   applyBusinessHeader, getActiveBusinessSlug, getGrantedBusinesses,
@@ -84,7 +84,7 @@ const ROLE_CAPABILITIES = {};
 
 // Fallback capabilities when the API is unreachable — fail closed (dashboard only).
 // Real capabilities are always fetched from /auth/capabilities/ after login.
-const FALLBACK_CAPABILITIES = ['dashboard', 'documentation'];
+const FALLBACK_CAPABILITIES = ['dashboard'];
 
 const FALLBACK_ROLE_OPTIONS = [
   { code: 'CASHIER', label: 'Cashier' },
@@ -365,11 +365,11 @@ function Sidebar({ sidebarCollapsed, setActiveTab, activeTab, currentUserRole, i
     { id: 'reports', label: 'Reports', icon: <FileText size={16} /> },
     { id: 'administration', label: 'Administration', icon: <Settings size={16} /> },
     { id: 'users', label: 'User Profiling', icon: <Users size={16} /> },
+    { id: 'attendance', label: 'Attendance', icon: <Clock size={16} /> },
     { id: 'rooms', label: 'Room Status', icon: <DoorOpen size={16} /> },
     { id: 'inventory', label: 'Inventory', icon: <Package size={16} /> },
     { id: 'catalog_availability', label: 'Availability Matrix', icon: <Layers size={16} /> },
     { id: 'audit_controls', label: 'Audit Logs', icon: <ShieldAlert size={16} /> },
-    { id: 'documentation', label: 'Documentation', icon: <BookOpen size={16} /> },
   ]
     // POS comment: room status / check-in is not available to the cashier.
     .filter((item) => !(item.id === 'rooms' && isCashierRole(currentUserRole)))
@@ -524,8 +524,8 @@ export default function App() {
     const pageLabels = {
       dashboard: 'Dashboard', sales: 'Sales & POS', clients: 'Clients',
       customer_rewards: 'Customer Rewards', gift_certificates: 'Gift Certificates', administration: 'Administration',
-      users: 'User Management', rooms: 'Room Status', inventory: 'Inventory',
-      audit_controls: 'Audit Logs', documentation: 'Documentation',
+      users: 'User Management', attendance: 'Attendance', rooms: 'Room Status', inventory: 'Inventory',
+      audit_controls: 'Audit Logs',
       catalog_availability: 'Availability Matrix', reports: 'Reports',
     };
     const page = pageLabels[activeTab] || 'Dashboard';
@@ -551,7 +551,13 @@ export default function App() {
   };
 
   useEffect(() => {
-    const capability = activeTab === 'audit_controls' ? 'audit' : activeTab === 'reports' ? 'sales' : activeTab;
+    // Map each tab to the capability the backend actually grants.
+    // (catalog_availability is covered by the 'catalog' capability.)
+    const capability =
+      activeTab === 'audit_controls' ? 'audit'
+      : activeTab === 'reports' ? 'sales'
+      : activeTab === 'catalog_availability' ? 'catalog'
+      : activeTab;
     // The standalone POS (/pos) pins the 'sales' tab itself; skipping it here
     // stops the two effects from flip-flopping while capabilities are loading.
     if (location.pathname.startsWith('/pos')) return;
@@ -664,7 +670,7 @@ export default function App() {
   const entriesPerPage = 5;
 
   const [userForm, setUserForm] = useState({
-    name: '', address: '', age: '', gender: 'Female', role: 'Cashier', branch: '',
+    name: '', username: '', password: '', address: '', age: '', gender: 'Female', role: 'Cashier', branch: '',
     email: '', phone: '', startDate: new Date().toISOString().split('T')[0]
   });
   const [roomForm, setRoomForm] = useState({
@@ -1022,6 +1028,12 @@ export default function App() {
   };
 
   const handleLandingLoginSuccess = (data) => {
+    // Remember WHICH login page was used (per tab). Only 'cashier'
+    // (/cashierportal/login) may open the POS; see utils/portals.js.
+    localStorage.setItem(
+      'loginPortal',
+      portalForLoginPath(window.location.pathname)?.key || 'main',
+    );
     localStorage.setItem('authToken', data.token);
     localStorage.setItem('authUser', JSON.stringify(data.user));
     setCurrentUser(data.user || {});
@@ -1063,6 +1075,7 @@ export default function App() {
     await exitBrowserFullScreen();
     localStorage.removeItem('authToken');
     localStorage.removeItem('authUser');
+    localStorage.removeItem('loginPortal');
     forgetBusinessContext();
     setGrantedBusinesses([]);
     setStoredBusiness('');
@@ -1076,26 +1089,9 @@ export default function App() {
 
   const [demoSelection, setDemoSelection] = useState(() => Object.keys(DEMO_ACCOUNTS)[0] || '');
 
-  const [roleGuides, setRoleGuides] = useState({});
   const [previewRole, setPreviewRole] = useState(
     () => DEMO_ACCOUNT_ROLES[Object.keys(DEMO_ACCOUNTS)[0]] || '',
   );
-  const [myAccessOpen, setMyAccessOpen] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    api.get('/auth/role-guide/')
-      .then((response) => {
-        if (cancelled) return;
-        const guides = response.data?.guides;
-        const list = Array.isArray(guides) ? guides : Object.values(guides ?? {});
-        const map = {};
-        list.forEach((guide) => { map[guide.role] = guide; });
-        setRoleGuides(map);
-      })
-      .catch(() => { });
-    return () => { cancelled = true; };
-  }, []);
 
   const handleDemoRoleChange = (event) => {
     const role = event.target.value;
@@ -1205,17 +1201,43 @@ export default function App() {
         }
         payload.branch = Number(userForm.branch);
       }
+      // Login credentials: without these the backend invents a random password
+      // that nobody knows, so the new staff member could never sign in.
+      if (!editingUser) {
+        if (!userForm.username.trim()) {
+          triggerSweetAlert('error', 'Username Required', 'Set the username this person will log in with.');
+          setIsLoading(false);
+          return;
+        }
+        payload.username = userForm.username.trim().toLowerCase();
+      }
+      if (userForm.password) {
+        if (userForm.password.length < 8) {
+          triggerSweetAlert('error', 'Password Too Short', 'Use at least 8 characters.');
+          setIsLoading(false);
+          return;
+        }
+        payload.password = userForm.password; // on edit this resets the password
+      } else if (!editingUser) {
+        triggerSweetAlert('error', 'Password Required', 'Set a password for the new account.');
+        setIsLoading(false);
+        return;
+      }
       await (editingUser
         ? api.patch(`/user-profiles/${editingUser.id}/`, payload)
         : api.post('/user-profiles/', payload));
       setStaffList(await reloadStaffList());
-      triggerSweetAlert('success', editingUser ? 'User Updated' : 'User Added',
+      const isCashierAccount = /cashier/i.test(userForm.role);
+      triggerSweetAlert('success', editingUser ? 'User Updated' : 'Account Created',
         editingUser
-          ? `Successfully updated the profile of ${userForm.name}`
-          : `${userForm.name} has been added to the system.`);
+          ? `Successfully updated ${userForm.name}${payload.password ? ' (password reset)' : ''}.`
+          : `${userForm.name} can now sign in. Username: ${payload.username} · Password: ${userForm.password} · ` +
+            (isCashierAccount
+              ? 'POS: /cashierportal/login · Time in/out: /login'
+              : 'Login: /login'));
       if (editingUser) setEditingUser(null);
       setShowUserModal(false);
-      setUserForm({ name: '', address: '', age: '', gender: 'Female', role: 'Cashier', branch: '', email: '', phone: '', startDate: new Date().toISOString().split('T')[0] });
+      setUserForm({ name: '', username: '', password: '', address: '', age: '', gender: 'Female', role: 'Cashier', branch: '', email: '', phone: '', startDate: new Date().toISOString().split('T')[0] });
     } catch (err) {
       triggerSweetAlert('error', 'Could Not Save', apiErrorMessage(err, 'The profile was not saved.'));
     } finally {
@@ -1312,7 +1334,7 @@ export default function App() {
 
   const initEditUser = (user) => {
     setEditingUser(user);
-    setUserForm({ name: user.name, address: user.address, age: user.age, gender: user.gender, role: user.role, branch: user.branchId || '', email: user.email || '', phone: user.phone || '', startDate: user.startDate || new Date().toISOString().split('T')[0] });
+    setUserForm({ name: user.name, username: user.username || '', password: '', address: user.address, age: user.age, gender: user.gender, role: user.role, branch: user.branchId || '', email: user.email || '', phone: user.phone || '', startDate: user.startDate || new Date().toISOString().split('T')[0] });
     setShowUserModal(true);
   };
 
@@ -1456,8 +1478,12 @@ export default function App() {
         isDarkMode={isDarkMode}
         currentUser={currentUser}
         activeBusinessName={activeBusinessName}
-        backLabel={sessionRole === 'CASHIER' ? 'Back to POS' : 'Back to Dashboard'}
-        onBack={() => navigate(homePath)}
+        backLabel={
+          homePath === '/pos' ? 'Back to POS'
+            : homePath === '/employee-portal' ? 'Sign out'
+              : 'Back to Dashboard'
+        }
+        onBack={() => (homePath === '/employee-portal' ? handleLogout() : navigate(homePath))}
         onLogout={handleLogout}
       />
     );
@@ -1466,7 +1492,6 @@ export default function App() {
   const myRoleCode = String(
     currentUser.role_code || String(currentUserRole || '').replace(/\s+/g, '_').toUpperCase(),
   );
-  const myGuide = roleGuides[myRoleCode] || null;
   const isCashier = isCashierRole(currentUser.role_code || currentUserRole);
   // Company-wide roles can see and act across all businesses
   const isCompanyWide = ['SUPERADMIN', 'OWNER', 'COMPANY_ADMIN', 'ACCOUNTANT'].includes(myRoleCode);
@@ -1514,6 +1539,7 @@ export default function App() {
                   <div>
                     <h2 className={`text-xl font-bold ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>{selectedProfileUser.name}</h2>
                     <p className="text-sm text-purple-700 font-medium">{selectedProfileUser.role}</p>
+                    {selectedProfileUser.username && <p className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Login: @{selectedProfileUser.username}</p>}
                     <div className="flex items-center gap-2 mt-1">
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${selectedProfileUser.status === 'Active' ? 'bg-lime-100 text-lime-700' : 'bg-red-100 text-red-700'}`}>
                         {selectedProfileUser.status}
@@ -1571,6 +1597,21 @@ export default function App() {
                   <label className={`block text-xs font-semibold uppercase ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Full Name</label>
                   <input type="text" required value={userForm.name} onChange={(e) => setUserForm({ ...userForm, name: e.target.value })} className={`w-full ${isDarkMode ? 'bg-slate-700 border-slate-600 text-white' : 'bg-purple-50 border-purple-200'} border p-2 text-sm rounded-xl`} />
                 </div>
+                {!editingUser && (
+                  <div>
+                    <label className={`block text-xs font-semibold uppercase ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Username (for login)</label>
+                    <input type="text" required autoComplete="off" value={userForm.username} onChange={(e) => setUserForm({ ...userForm, username: e.target.value.replace(/\s/g, '') })} className={`w-full ${isDarkMode ? 'bg-slate-700 border-slate-600 text-white' : 'bg-purple-50 border-purple-200'} border p-2 text-sm rounded-xl`} />
+                  </div>
+                )}
+                <div>
+                  <label className={`block text-xs font-semibold uppercase ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {editingUser ? 'New password (leave blank to keep)' : 'Password'}
+                  </label>
+                  <div className="flex gap-2">
+                    <input type="text" autoComplete="new-password" required={!editingUser} minLength={8} value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} className={`flex-1 min-w-0 ${isDarkMode ? 'bg-slate-700 border-slate-600 text-white' : 'bg-purple-50 border-purple-200'} border p-2 text-sm rounded-xl font-mono`} />
+                    <button type="button" onClick={() => setUserForm({ ...userForm, password: Math.random().toString(36).slice(2, 7) + Math.random().toString(36).slice(2, 7).toUpperCase() + '7' })} className={`px-3 text-xs font-semibold rounded-xl border ${isDarkMode ? 'border-slate-600 text-purple-300 hover:bg-slate-700' : 'border-purple-200 text-purple-700 hover:bg-purple-50'}`}>Generate</button>
+                  </div>
+                </div>
                 <div>
                   <label className={`block text-xs font-semibold uppercase ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Email Address</label>
                   <input type="email" value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} className={`w-full ${isDarkMode ? 'bg-slate-700 border-slate-600 text-white' : 'bg-purple-50 border-purple-200'} border p-2 text-sm rounded-xl`} />
@@ -1607,6 +1648,11 @@ export default function App() {
                       <option key={opt.value || opt.code} value={opt.label}>{opt.label}</option>
                     ))}
                   </select>
+                  {/cashier/i.test(userForm.role) && (
+                    <p className={`mt-1 text-[10px] ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                      Cashier signs in at /cashierportal/login for the POS, and at /login to time in/out. One cashier per outlet.
+                    </p>
+                  )}
                 </div>
                 {!isCompanyWideRole(userForm.role) && (
                   <div>
@@ -1830,10 +1876,10 @@ export default function App() {
                   {activeTab === 'reports' && "Daily Settlement & Transaction History"}
                   {activeTab === 'administration' && "System Administration"}
                   {activeTab === 'users' && "User Management Directory"}
+                  {activeTab === 'attendance' && "Attendance Management"}
                   {activeTab === 'rooms' && "Live Service Room Tracking"}
                   {activeTab === 'inventory' && "Product & Sales Stock Registry"}
                   {activeTab === 'audit_controls' && "Security Exception Records"}
-                  {activeTab === 'documentation' && "System Documentation & Guides"}
                   {activeTab === 'catalog_availability' && "Catalog Availability Matrix"}
                 </h2>
                 <BusinessContextBadge businessName={activeBusinessName} businessSlug={storedBusiness} isDarkMode={isDarkMode} />
@@ -1972,57 +2018,6 @@ export default function App() {
                 ============================================================ */}
             {activeTab === 'dashboard' && (
               <>
-                {myGuide && (
-                  <div className={`${isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-white border-purple-200'} border rounded-xl p-4 shadow-sm space-y-2`}>
-                    <div className="flex items-center justify-between gap-3">
-                      <h3 className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-purple-300' : 'text-purple-700'}`}>
-                        My access — {myGuide.label}
-                      </h3>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab(myGuide.lands_on)}
-                          className="text-[11px] font-semibold px-3 py-1 rounded-lg text-white bg-gradient-to-r from-purple-700 to-purple-900 hover:from-purple-600 hover:to-purple-800 transition-all"
-                        >
-                          Go to {myGuide.lands_on_label}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setMyAccessOpen((open) => !open)}
-                          className={`text-[11px] font-semibold px-3 py-1 rounded-lg border ${isDarkMode ? 'border-slate-600 text-slate-300 hover:bg-slate-700' : 'border-purple-200 text-purple-700 hover:bg-purple-50'}`}
-                        >
-                          {myAccessOpen ? 'Hide' : 'Show'}
-                        </button>
-                      </div>
-                    </div>
-                    {myAccessOpen && (
-                      <div className="text-[11px] space-y-1">
-                        <p className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}>
-                          <span className="opacity-60">Where you should be:</span>{' '}
-                          <span className="font-semibold">{myGuide.lands_on_label}</span> — this role covers {myGuide.scope}{' '}
-                          Currently in{' '}
-                          {grantedBusinesses.length > 1
-                            ? `${grantedBusinesses.length} businesses — showing ${activeBusinessName || grantedBusinesses[0]?.name} — switch from the header picker`
-                            : (activeBusinessName || grantedBusinesses[0]?.name || 'the active business')}
-                          {currentUser.branch?.name ? ` · ${currentUser.branch.name}` : ''}.
-                        </p>
-                        <p className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}>
-                          <span className="opacity-60">Scope type:</span>{' '}
-                          <span className={`font-semibold text-[11px] px-2 py-0.5 rounded-full ${isCompanyWide ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>
-                            {isCompanyWide ? 'Company-wide — use the business selector to filter' : 'Business-scoped — you see only your assigned business data'}
-                          </span>
-                        </p>
-                        <p className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}>
-                          <span className="opacity-60">Can see:</span> {myGuide.sees.join(' · ') || '—'}
-                        </p>
-                        <p className={isDarkMode ? 'text-slate-300' : 'text-slate-600'}>
-                          <span className="opacity-60">Can do:</span> {myGuide.does.join('; ') || '—'}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
                 <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
                   {/* Financial KPIs: visible to management roles only */}
                   {canAccess(currentUserRole, 'sales') && (
@@ -2093,7 +2088,7 @@ export default function App() {
                     { id: 'clients', label: 'Clients', icon: <Users size={20} />, cap: 'clients', color: 'from-blue-500 to-blue-700' },
                     { id: 'customer_rewards', label: 'Rewards', icon: <Crown size={20} />, cap: 'customer_rewards', color: 'from-amber-500 to-amber-600' },
                     { id: 'gift_certificates', label: 'Gift Certs', icon: <Gift size={20} />, cap: 'gift_certificates', color: 'from-pink-500 to-pink-700' },
-    { id: 'reports', label: 'Reports', icon: <FileText size={20} />, cap: 'sales', color: 'from-teal-500 to-teal-700' },
+                    { id: 'reports', label: 'Reports', icon: <FileText size={20} />, cap: 'sales', color: 'from-teal-500 to-teal-700' },
                     { id: 'rooms', label: 'Room Status', icon: <DoorOpen size={20} />, cap: 'rooms', color: 'from-emerald-500 to-emerald-700' },
                     { id: 'inventory', label: 'Inventory', icon: <Package size={20} />, cap: 'inventory', color: 'from-orange-500 to-orange-700' },
                     { id: 'administration', label: 'Admin', icon: <Settings size={20} />, cap: 'administration', color: 'from-slate-600 to-slate-800' },
@@ -2714,6 +2709,17 @@ export default function App() {
               </div>
             )}
 
+            {/* ============ ATTENDANCE MANAGEMENT (Owner / Superadmin / managers) ============ */}
+            {canAccess(currentUserRole, 'attendance') && activeTab === 'attendance' && (
+              <AttendanceManagement
+                api={api}
+                isDarkMode={isDarkMode}
+                branches={branches}
+                activeBusinessName={activeBusinessName}
+                triggerSweetAlert={triggerSweetAlert}
+              />
+            )}
+
             {/* ============================================================
                 ============ ROOM STATUS (DYNAMIC + ADD ROOM) ============
                 ============================================================ */}
@@ -2891,7 +2897,7 @@ export default function App() {
                                   {isOccupied && canAccess(currentUserRole, 'room_manage') ? (
                                     <button
                                       onClick={() => handleEvacuateRoom(room.id)}
-                                      className="w-full bg-red-50 hover:bg-red-100 text-red-600 font-semibold text-[11px] py-1.5 rounded-lg transition-all"
+                                      className={`w-full ${isDarkMode ? 'bg-transparent border border-red-500/50 text-red-400 hover:bg-red-500/20' : 'bg-red-50 hover:bg-red-100 text-red-600'} font-semibold text-[11px] py-1.5 rounded-lg transition-all`}
                                     >
                                       Release Room
                                     </button>
@@ -2904,8 +2910,12 @@ export default function App() {
                                       }}
                                       className={`w-full ${
                                         staffList.filter(s => s.status === 'Active').length === 0
-                                          ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                          : 'bg-purple-50 hover:bg-gradient-to-r hover:from-purple-700 hover:to-purple-900 hover:text-white border border-purple-200'
+                                          ? (isDarkMode
+                                              ? 'bg-slate-700/40 border border-slate-600 text-slate-500 cursor-not-allowed'
+                                              : 'bg-slate-100 border border-slate-200 text-slate-400 cursor-not-allowed')
+                                          : (isDarkMode
+                                              ? 'bg-transparent border border-purple-500/60 text-purple-300 hover:bg-gradient-to-r hover:from-purple-700 hover:to-purple-900 hover:text-white hover:border-purple-500'
+                                              : 'bg-purple-50 border border-purple-200 text-purple-700 hover:bg-gradient-to-r hover:from-purple-700 hover:to-purple-900 hover:text-white')
                                       } font-semibold text-[11px] py-1.5 rounded-lg flex items-center justify-center space-x-1 transition-all`}
                                     >
                                       <Plus size={12} /> <span>Check-In</span>
@@ -3141,10 +3151,6 @@ export default function App() {
                   </div>
                 </div>
               </div>
-            )}
-
-            {canAccess(currentUserRole, 'documentation') && activeTab === 'documentation' && (
-              <DocumentationPage isDarkMode={isDarkMode} />
             )}
 
             <Routes>

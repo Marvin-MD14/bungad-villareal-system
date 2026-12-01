@@ -6,10 +6,13 @@
 // /employee-portal/login in a third. Signing in or out in one tab never touches
 // the others.
 //
-// How: the four session keys the app already uses (authToken, authUser,
-// authBusinesses, activeBusiness) are redirected from localStorage (shared by
-// every tab) to sessionStorage (one per tab). No other file has to change -
-// they keep calling localStorage.getItem('authToken') exactly as before.
+// How: the session keys the app already uses (authToken, authUser,
+// authBusinesses, activeBusiness, loginPortal) are redirected from localStorage
+// (shared by every tab) to sessionStorage (one per tab). No other file has to
+// change - they keep calling localStorage.getItem('authToken') exactly as before.
+//
+// 'loginPortal' remembers WHICH login page this tab signed in from; the POS
+// (/pos) only opens when it is 'cashier' (see utils/portals.js).
 //
 // Import this ONCE, before anything else, in main.jsx.
 //
@@ -17,7 +20,9 @@
 // in; closing the tab (or the browser) signs you out, and a new tab asks for a
 // login. For a shared till that is usually what you want.
 
-const SESSION_KEYS = new Set(['authToken', 'authUser', 'authBusinesses', 'activeBusiness']);
+const SESSION_KEYS = new Set([
+  'authToken', 'authUser', 'authBusinesses', 'activeBusiness', 'loginPortal',
+]);
 
 (function install() {
   if (typeof window === 'undefined' || typeof Storage === 'undefined') return;

@@ -1,9 +1,26 @@
 // src/utils/portals.js
 // Single source of truth for "which login URL belongs to which role" and
 // "where does each role land after signing in".
+//
+//   /login                  main login: EMPLOYEES (cashier, staff, supervisor)
+//                           -> /employee-portal (their own attendance & records)
+//   /cashierportal/login    cashier only -> /pos (the ONLY way into the POS)
+//   /employee-portal/login  cashier / staff / supervisor / manager -> /employee-portal
+//   /admin/login            superadmin, company admin, accountant -> /admin
+//   /manager/login          business manager (and supervisor) -> /admin
+//   /owner/login            owner (and superadmin) -> /owner
 
 export const normalizeRole = (role) =>
   String(role || '').replace(/[\s_]+/g, '_').toUpperCase();
+
+// Roles that sign in at the main login as ordinary employees.
+const EMPLOYEE_ROLES = ['CASHIER', 'STAFF', 'SUPERVISOR'];
+
+// Which login page THIS TAB signed in from ('main' | 'cashier' | 'employee' | 'admin' | 'owner').
+// App.jsx stores it in handleLandingLoginSuccess; tabSession.js keeps it per tab.
+const loginPortalKey = () => {
+  try { return localStorage.getItem('loginPortal') || ''; } catch { return ''; }
+};
 
 // ---- Login portals (one URL each) -------------------------------------------
 export const PORTALS = {
@@ -11,11 +28,11 @@ export const PORTALS = {
     key: 'main',
     path: '/login',
     aliases: ['/staff/login'],           // staff just uses the main login
-    title: 'Welcome Back',
-    subtitle: 'Sign in to your account',
-    roles: null,                         // any role may sign in here
-    accounts: ['admin', 'owner', 'manager', 'cashier', 'staff'],
-    defaultAccount: 'cashier',
+    title: 'Employee Login',
+    subtitle: 'Sign in to view your attendance and records',
+    roles: EMPLOYEE_ROLES,               // admin / owner / manager use their own login
+    accounts: ['cashier', 'staff'],
+    defaultAccount: 'staff',
   },
   cashier: {
     key: 'cashier',
@@ -40,11 +57,21 @@ export const PORTALS = {
   admin: {
     key: 'admin',
     path: '/admin/login',
-    aliases: ['/manager/login'],
-    title: 'Admin Workspace',
-    subtitle: 'Sign in to manage business operations',
-    roles: ['SUPERADMIN', 'COMPANY_ADMIN', 'ACCOUNTANT', 'BUSINESS_MANAGER', 'SUPERVISOR'],
-    accounts: ['admin', 'manager'],
+    aliases: [],
+    title: 'Superadmin Workspace',
+    subtitle: 'Sign in to manage the whole platform',
+    roles: ['SUPERADMIN', 'COMPANY_ADMIN', 'ACCOUNTANT'],
+    accounts: ['admin'],
+    defaultAccount: 'admin',
+  },
+  manager: {
+    key: 'manager',
+    path: '/manager/login',
+    aliases: [],
+    title: 'Business Manager',
+    subtitle: 'Sign in to manage your business operations',
+    roles: ['BUSINESS_MANAGER', 'SUPERVISOR'],
+    accounts: ['manager'],
     defaultAccount: 'manager',
   },
   owner: {
@@ -84,9 +111,11 @@ export function loginPathFor(pathname) {
 /** Default landing URL per role. */
 export function homeForRole(role) {
   switch (normalizeRole(role)) {
-    case 'CASHIER': return '/pos';                 // straight to the till, no sidebar
+    // The till only for a cashier who came in through /cashierportal/login.
+    // A cashier who used the main login is just an employee -> employee portal.
+    case 'CASHIER': return loginPortalKey() === 'cashier' ? '/pos' : '/employee-portal';
     case 'OWNER': return '/owner';
-    case 'STAFF': return '/dashboard';             // staff: automatic, via the main login
+    case 'STAFF': return '/dashboard';
     default: return '/admin';                      // SUPERADMIN, managers, accountant…
   }
 }
@@ -94,7 +123,9 @@ export function homeForRole(role) {
 /** The page the person asked for via the login URL they used (if it fits). */
 export function landingAfterLogin(role, loginPathname) {
   const portal = portalForLoginPath(loginPathname);
+  const r = normalizeRole(role);
   if (portal?.key === 'employee') return '/employee-portal';
+  if (portal?.key === 'main' && EMPLOYEE_ROLES.includes(r)) return '/employee-portal';
   return homeForRole(role);
 }
 
@@ -102,7 +133,10 @@ export function landingAfterLogin(role, loginPathname) {
 export function canVisit(role, pathname) {
   const r = normalizeRole(role);
   const p = trimSlash(pathname || '/');
-  if (p === '/pos' || p.startsWith('/pos/')) return r === 'CASHIER';
+  // POS: cashier role AND signed in through /cashierportal/login.
+  if (p === '/pos' || p.startsWith('/pos/')) {
+    return r === 'CASHIER' && loginPortalKey() === 'cashier';
+  }
   if (p.startsWith('/employee-portal')) {
     return ['CASHIER', 'STAFF', 'SUPERVISOR', 'BUSINESS_MANAGER'].includes(r);
   }

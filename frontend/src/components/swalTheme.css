@@ -1,0 +1,209 @@
+/* =====================================================================
+   SweetAlert2 theme for the POS (cyan / blue brand, light + dark).
+   Pure CSS: it restyles EVERY Swal.fire() in the app, no code changes
+   needed elsewhere. Dark mode = `body.swal-dark` (set by CashierPOS).
+   Extra helpers for custom html:  .swal-card .swal-card-head .swal-line
+   .swal-total .swal-short .swal-note   and the button class .swal-danger
+   ===================================================================== */
+
+.swal2-container { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.swal2-container.swal2-backdrop-show,
+.swal2-container.swal2-noanimation { background: rgba(2, 6, 23, 0.62); }
+
+/* ---------- the card ---------- */
+.swal2-popup {
+  --swal-accent: #06b6d4;
+  --swal-accent-2: #2563eb;
+  --swal-halo: rgba(6, 182, 212, 0.14);
+  width: 26em;
+  max-width: calc(100vw - 2rem);
+  padding: 1.6rem 1.4rem 1.3rem;
+  font-size: 0.95rem;
+  border-radius: 1.4rem;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 30px 70px -18px rgba(2, 6, 23, 0.55), 0 0 0 1px rgba(148, 163, 184, 0.22);
+}
+/* coloured strip on top; its colour follows the icon type */
+.swal2-popup::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 5px;
+  background: linear-gradient(90deg, var(--swal-accent), var(--swal-accent-2));
+}
+.swal2-popup:has(.swal2-icon.swal2-success) { --swal-accent: #10b981; --swal-accent-2: #16a34a; --swal-halo: rgba(16, 185, 129, 0.14); }
+.swal2-popup:has(.swal2-icon.swal2-error)   { --swal-accent: #f43f5e; --swal-accent-2: #dc2626; --swal-halo: rgba(244, 63, 94, 0.14); }
+.swal2-popup:has(.swal2-icon.swal2-warning) { --swal-accent: #fbbf24; --swal-accent-2: #f97316; --swal-halo: rgba(251, 191, 36, 0.18); }
+.swal2-popup:has(.swal2-icon.swal2-info)    { --swal-accent: #38bdf8; --swal-accent-2: #2563eb; --swal-halo: rgba(56, 189, 248, 0.16); }
+.swal2-popup:has(.swal2-icon.swal2-question){ --swal-accent: #a78bfa; --swal-accent-2: #6366f1; --swal-halo: rgba(167, 139, 250, 0.16); }
+
+/* soft glow ring around the icon */
+.swal2-icon { margin: 0.4em auto 0.9em; box-shadow: 0 0 0 0.5em var(--swal-halo); }
+.swal2-icon.swal2-success { border-color: #10b981; color: #10b981; }
+.swal2-icon.swal2-success [class^='swal2-success-line'] { background-color: #10b981; }
+.swal2-icon.swal2-success .swal2-success-ring { border-color: rgba(16, 185, 129, 0.3); }
+.swal2-icon.swal2-error { border-color: #f43f5e; color: #f43f5e; }
+.swal2-icon.swal2-error [class^='swal2-x-mark-line'] { background-color: #f43f5e; }
+.swal2-icon.swal2-warning { border-color: #fbbf24; color: #f59e0b; }
+.swal2-icon.swal2-info { border-color: #38bdf8; color: #0ea5e9; }
+.swal2-icon.swal2-question { border-color: #a78bfa; color: #7c3aed; }
+
+.swal2-title {
+  padding: 0.2em 0 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+}
+.swal2-html-container {
+  margin: 0.55em 0.2em 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: #64748b;
+}
+.swal2-close { color: #94a3b8; border-radius: 0.75rem; }
+.swal2-close:hover { color: #ef4444; background: rgba(239, 68, 68, 0.1); }
+
+/* ---------- buttons ---------- */
+.swal2-actions { width: 100%; gap: 0.6rem; margin-top: 1.3rem; flex-wrap: nowrap; }
+.swal2-styled { margin: 0 !important; flex: 1; }
+.swal2-styled.swal2-confirm,
+.swal2-styled.swal2-cancel,
+.swal2-styled.swal2-deny {
+  border-radius: 0.9rem !important;
+  padding: 0.7rem 1rem !important;
+  font-size: 0.85rem !important;
+  font-weight: 800 !important;
+  transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+.swal2-styled:active { transform: scale(0.97); }
+.swal2-styled:focus { box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.35) !important; }
+.swal2-styled.swal2-confirm {
+  background: linear-gradient(135deg, #06b6d4, #2563eb) !important;
+  color: #fff !important;
+  box-shadow: 0 10px 22px -8px rgba(37, 99, 235, 0.6);
+}
+.swal2-styled.swal2-confirm:hover { filter: brightness(1.08); }
+.swal2-styled.swal2-cancel {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  border: 1px solid #e2e8f0 !important;
+}
+.swal2-styled.swal2-cancel:hover { background: #e2e8f0 !important; }
+.swal2-styled.swal2-deny { background: linear-gradient(135deg, #f97316, #ea580c) !important; color: #fff !important; }
+
+/* destructive confirm: explicit class, or any old `confirmButtonColor: '#d33'` */
+.swal2-styled.swal2-confirm.swal-danger,
+.swal2-styled.swal2-confirm[style*='221, 51, 51'] {
+  background: linear-gradient(135deg, #f43f5e, #dc2626) !important;
+  box-shadow: 0 10px 22px -8px rgba(220, 38, 38, 0.6);
+}
+
+/* inputs used by Swal.fire({ input / html: <input class="swal2-input"> }) */
+.swal2-input, .swal2-textarea, .swal2-select {
+  border-radius: 0.8rem;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #0f172a;
+  font-size: 0.9rem;
+  box-shadow: none;
+}
+.swal2-input:focus, .swal2-textarea:focus, .swal2-select:focus {
+  border-color: #06b6d4;
+  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.2);
+}
+.swal2-validation-message { border-radius: 0.7rem; background: #fff1f2; color: #be123c; font-weight: 600; }
+
+/* ---------- toast (small corner message) ---------- */
+.swal2-popup.swal2-toast {
+  width: auto;
+  min-width: 16rem;
+  max-width: 24rem;
+  padding: 0.7rem 1.1rem 0.7rem 1.2rem;
+  border-radius: 1rem;
+  align-items: center;
+  font-size: 0.9rem;
+}
+.swal2-popup.swal2-toast::before { inset: 0 auto 0 0; width: 5px; height: auto; }
+.swal2-popup.swal2-toast .swal2-icon { box-shadow: none; margin: 0 0.6em 0 0; }
+.swal2-popup.swal2-toast .swal2-title { margin: 0 0.4em; font-size: 0.9rem; font-weight: 800; text-align: left; }
+.swal2-popup.swal2-toast .swal2-html-container { margin: 0.15em 0.4em 0; font-size: 0.78rem; text-align: left; }
+.swal2-timer-progress-bar { background: linear-gradient(90deg, var(--swal-accent), var(--swal-accent-2)); }
+
+/* ---------- helpers for custom html ---------- */
+.swal-card {
+  margin-top: 0.9rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  overflow: hidden;
+  text-align: left;
+  background: #fff;
+}
+.swal-card-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.5rem 0.9rem;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.swal-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  border-top: 1px solid #e2e8f0;
+  font-size: 0.84rem;
+  color: #334155;
+}
+.swal-card-head + .swal-line { border-top: 0; }
+.swal-line b { font-variant-numeric: tabular-nums; color: #0f172a; white-space: nowrap; }
+.swal-total { background: #ecfeff; color: #0e7490; font-weight: 800; }
+.swal-total b { color: #0e7490; font-size: 0.95rem; }
+.swal-short { background: #fff1f2; color: #be123c; }
+.swal-short b { color: #be123c; }
+.swal-note {
+  margin-top: 0.7rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.8rem;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+  font-size: 0.76rem;
+  text-align: left;
+}
+
+/* ---------- dark mode ---------- */
+.swal-dark .swal2-popup {
+  background: #1e293b;
+  color: #f1f5f9;
+  box-shadow: 0 30px 70px -18px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(148, 163, 184, 0.18);
+}
+.swal-dark .swal2-title { color: #fff; }
+.swal-dark .swal2-html-container { color: #cbd5e1; }
+.swal-dark .swal2-icon.swal2-success [class^='swal2-success-circular-line'],
+.swal-dark .swal2-icon.swal2-success .swal2-success-fix { background: #1e293b; }
+.swal-dark .swal2-styled.swal2-cancel { background: #334155 !important; color: #e2e8f0 !important; border-color: #475569 !important; }
+.swal-dark .swal2-styled.swal2-cancel:hover { background: #3f4d63 !important; }
+.swal-dark .swal2-input, .swal-dark .swal2-textarea, .swal-dark .swal2-select { background: #334155; border-color: #475569; color: #fff; }
+.swal-dark .swal2-validation-message { background: #4c0519; color: #fda4af; }
+.swal-dark .swal-card { background: #0f172a; border-color: #334155; }
+.swal-dark .swal-card-head { background: #1e293b; color: #94a3b8; }
+.swal-dark .swal-line { border-color: #334155; color: #cbd5e1; }
+.swal-dark .swal-line b { color: #fff; }
+.swal-dark .swal-total { background: rgba(8, 145, 178, 0.18); color: #67e8f9; }
+.swal-dark .swal-total b { color: #67e8f9; }
+.swal-dark .swal-short { background: rgba(225, 29, 72, 0.18); color: #fda4af; }
+.swal-dark .swal-short b { color: #fda4af; }
+.swal-dark .swal-note { background: rgba(217, 119, 6, 0.15); border-color: rgba(217, 119, 6, 0.4); color: #fcd34d; }
+
+/* sweetalert2 puts the success "fix" patches on a white background by default */
+.swal2-icon.swal2-success [class^='swal2-success-circular-line'],
+.swal2-icon.swal2-success .swal2-success-fix { background: #fff; }
