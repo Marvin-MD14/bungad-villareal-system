@@ -1,3 +1,4 @@
+import csv
 import datetime
 import logging
 
@@ -6,6 +7,7 @@ from django.contrib.auth.models import User
 from django.db import transaction as db_transaction
 from django.db.models import Avg, Count, Q, Sum
 from django.db.models.functions import TruncDate
+from django.http import HttpResponse
 from django.utils import timezone
 from datetime import timedelta
 from decimal import Decimal
@@ -40,7 +42,7 @@ from .access.models import (
     staff_counts_by_role_for_branch,
 )
 from .access.scoping import ScopedQuerysetMixin, auto_scope
-from .permissions import RoleBasedPermission
+from .permissions import RoleBasedPermission, get_effective_role, role_allows
 from .serializers import (
     AttendanceSerializer, AuditLogSerializer, BranchSerializer,
     ClientProfileSerializer, CompanySerializer, CustomerFeedbackSerializer,
@@ -1099,55 +1101,229 @@ class CustomerTierViewSet(viewsets.ViewSet):
 # ATTENDANCE VIEWSET
 # ============================================================
 
+# Roles that clock in/out and therefore appear on the "no record yet" list.
+CLOCKING_ROLES = ('BUSINESS_MANAGER', 'SUPERVISOR', 'CASHIER', 'STAFF')
+
+# The probe the SPA uses to decide whether to show the Attendance tab.
+MANAGE_PROBE = 'Attendance:report'
+
+
+def _parse_date(value, default):
+    try:
+        return datetime.datetime.strptime(value, '%Y-%m-%d').date() if value else default
+    except ValueError:
+        return default
+
+
 class AttendanceViewSet(ScopedQuerysetMixin, AuditLogMixin, viewsets.ModelViewSet):
     queryset = Attendance.objects.select_related('user', 'branch').all()
     serializer_class = AttendanceSerializer
     permission_classes = [RoleBasedPermission]
 
+    LATE_GRACE_MINUTES = 15
+
+    # ------------------------------------------------------------------ #
+    # scoping + filters
+    # ------------------------------------------------------------------ #
+    def _is_manager(self):
+        role = get_effective_role(self.request)
+        return bool(self.request.user.is_superuser or role_allows(role, MANAGE_PROBE))
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if not self._is_manager():
+            # cashier / staff: own rows only, whatever endpoint they call.
+            return qs.filter(user=self.request.user)
+        return self._apply_filters(qs)
+
+    def _apply_filters(self, qs):
+        p = self.request.query_params
+        today = timezone.localdate()
+        if p.get('date_from') or p.get('date_to'):
+            date_from = _parse_date(p.get('date_from'), today)
+            date_to = _parse_date(p.get('date_to'), today)
+            qs = qs.filter(date__gte=date_from, date__lte=date_to)
+        if p.get('branch'):
+            qs = qs.filter(branch_id=p['branch'])
+        if p.get('user'):
+            qs = qs.filter(user_id=p['user'])
+        if p.get('status'):
+            qs = qs.filter(status=p['status'].upper())
+        term = (p.get('search') or '').strip()
+        if term:
+            qs = qs.filter(
+                Q(user__username__icontains=term)
+                | Q(user__first_name__icontains=term)
+                | Q(user__last_name__icontains=term)
+            )
+        return qs
+
+    def _range(self):
+        p = self.request.query_params
+        today = timezone.localdate()
+        date_from = _parse_date(p.get('date_from'), today)
+        date_to = _parse_date(p.get('date_to'), today)
+        if date_to < date_from:
+            date_from, date_to = date_to, date_from
+        return date_from, date_to
+
+    # ------------------------------------------------------------------ #
+    # self service (cashier / staff / everyone who clocks in)
+    # ------------------------------------------------------------------ #
     @action(detail=False, methods=['get'])
     def today(self, request):
-        today = timezone.localdate()
-        records = self.get_queryset().filter(date=today)
-        serializer = self.get_serializer(records, many=True)
-        return Response(serializer.data)
+        records = self.get_queryset().filter(date=timezone.localdate())
+        return Response(self.get_serializer(records, many=True).data)
 
     @action(detail=False, methods=['get'])
     def my_records(self, request):
-        records = self.get_queryset().filter(user=request.user).order_by('-date')[:30]
-        serializer = self.get_serializer(records, many=True)
-        return Response(serializer.data)
+        records = (
+            Attendance.objects.select_related('user', 'branch')
+            .filter(user=request.user).order_by('-date')[:30]
+        )
+        return Response(self.get_serializer(records, many=True).data)
 
     @action(detail=False, methods=['post'])
     def check_in(self, request):
+        now = timezone.now()
         today = timezone.localdate()
         branch = get_user_branch(request.user)
         if not branch:
             return Response({'detail': 'You are not assigned to a branch.'}, status=400)
 
-        attendance, created = Attendance.objects.get_or_create(
-            user=request.user,
-            date=today,
-            defaults={
-                'branch': branch,
-                'time_in': timezone.now(),
-                'status': 'PRESENT',
-            }
-        )
-        if not created and attendance.time_in:
-            return Response({'detail': 'Already checked in today.'}, status=400)
+        status_code = 'PRESENT'
+        if branch.opens_at:
+            opens = timezone.make_aware(
+                datetime.datetime.combine(today, branch.opens_at), timezone.get_current_timezone()
+            )
+            if now > opens + timedelta(minutes=self.LATE_GRACE_MINUTES):
+                status_code = 'LATE'
 
+        attendance, created = Attendance.objects.get_or_create(
+            user=request.user, date=today,
+            defaults={
+                'branch': branch, 'business': branch.business,
+                'time_in': now, 'status': status_code,
+            },
+        )
+        if not created:
+            if attendance.time_in:
+                return Response({'detail': 'Already checked in today.'}, status=400)
+            # a manager pre-created the row (e.g. ABSENT) and the person did show up
+            attendance.time_in = now
+            attendance.status = status_code
+            attendance.save()
         return Response(self.get_serializer(attendance).data)
 
     @action(detail=False, methods=['post'])
     def check_out(self, request):
-        today = timezone.localdate()
-        try:
-            attendance = Attendance.objects.get(user=request.user, date=today)
-            attendance.time_out = timezone.now()
-            attendance.save()
-            return Response(self.get_serializer(attendance).data)
-        except Attendance.DoesNotExist:
+        attendance = Attendance.objects.filter(
+            user=request.user, date=timezone.localdate()
+        ).first()
+        if attendance is None or not attendance.time_in:
             return Response({'detail': 'No check-in record found.'}, status=400)
+        if attendance.time_out:
+            return Response({'detail': 'Already checked out today.'}, status=400)
+        attendance.time_out = timezone.now()
+        attendance.save()
+        return Response(self.get_serializer(attendance).data)
+
+    # ------------------------------------------------------------------ #
+    # management (owner / superadmin / ...)
+    # ------------------------------------------------------------------ #
+    def _report_data(self):
+        date_from, date_to = self._range()
+        qs = self._apply_filters(
+            super(AttendanceViewSet, self).get_queryset()  # scoped, not "own only"
+        ).filter(date__gte=date_from, date__lte=date_to).order_by('-date', 'user__first_name')
+        rows = list(qs[:2000])
+
+        summary = {'records': len(rows), 'present': 0, 'late': 0, 'absent': 0,
+                   'half_day': 0, 'hours': 0.0}
+        per_staff = {}
+        for r in rows:
+            key = r.user_id
+            s = per_staff.setdefault(key, {
+                'user': key,
+                'full_name': (f'{r.user.first_name} {r.user.last_name}'.strip() or r.user.username),
+                'username': r.user.username,
+                'days': 0, 'present': 0, 'late': 0, 'absent': 0, 'half_day': 0, 'hours': 0.0,
+            })
+            bucket = r.status.lower()
+            if bucket in summary:
+                summary[bucket] += 1
+                s[bucket] += 1
+            s['days'] += 1
+            hrs = r.hours_worked or 0
+            s['hours'] += hrs
+            summary['hours'] += hrs
+
+        def finish(d):
+            worked = d['present'] + d['late'] + d['half_day']
+            d['hours'] = round(d['hours'], 2)
+            d['on_time_rate'] = round(100 * d['present'] / worked) if worked else None
+            return d
+
+        return rows, finish(summary), [finish(v) for v in per_staff.values()], date_from, date_to
+
+    def _missing_today(self, date_from, date_to, rows):
+        """Active clocking staff with no record at all, for a single-day view."""
+        from api.access.models import UserAccess
+        if date_from != date_to:
+            return []
+        grants = UserAccess.objects.filter(
+            is_active=True, role__in=CLOCKING_ROLES, user__is_active=True,
+        )
+        business = getattr(self.request, 'business', None)
+        if business is not None:
+            grants = grants.filter(business=business)
+        branch_id = self.request.query_params.get('branch')
+        if branch_id:
+            grants = grants.filter(Q(branches=branch_id) | Q(branches__isnull=True))
+        seen = {r.user_id for r in rows}
+        user_ids = set(grants.values_list('user_id', flat=True)) - seen
+        roles = dict(grants.values_list('user_id', 'role'))
+        return [
+            {
+                'user': u.id,
+                'full_name': (f'{u.first_name} {u.last_name}'.strip() or u.username),
+                'username': u.username,
+                'role': roles.get(u.id, ''),
+            }
+            for u in User.objects.filter(id__in=user_ids).order_by('first_name', 'username')
+        ]
+
+    @action(detail=False, methods=['get'])
+    def report(self, request):
+        rows, summary, per_staff, date_from, date_to = self._report_data()
+        return Response({
+            'date_from': date_from, 'date_to': date_to,
+            'summary': summary,
+            'per_staff': sorted(per_staff, key=lambda s: s['full_name'].lower()),
+            'records': self.get_serializer(rows, many=True).data,
+            'no_record': self._missing_today(date_from, date_to, rows),
+            'truncated': summary['records'] >= 2000,
+        })
+
+    @action(detail=False, methods=['get'])
+    def export(self, request):
+        rows, _summary, _per, date_from, date_to = self._report_data()
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = (
+            f'attachment; filename="attendance_{date_from}_{date_to}.csv"'
+        )
+        w = csv.writer(response)
+        w.writerow(['Date', 'Staff', 'Username', 'Branch', 'Time in', 'Time out',
+                    'Hours', 'Status', 'Notes'])
+        for r in rows:
+            tin = timezone.localtime(r.time_in).strftime('%H:%M') if r.time_in else ''
+            tout = timezone.localtime(r.time_out).strftime('%H:%M') if r.time_out else ''
+            w.writerow([
+                r.date, f'{r.user.first_name} {r.user.last_name}'.strip() or r.user.username,
+                r.user.username, r.branch.name, tin, tout, r.hours_worked, r.status,
+                (r.notes or '').replace('\n', ' '),
+            ])
+        return response
 
 
 # ============================================================

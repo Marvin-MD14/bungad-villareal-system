@@ -18,27 +18,39 @@ from django.utils import timezone
 from api.access.managers import BusinessScopedModel
 
 # Provisioned for every new Business (and on demand for existing ones).
+# (code, name, kind, sort_order) -- `kind` decides which screen the till opens:
+# CASH -> cash keypad, QR -> owner-uploaded QR picture + reference, CARD -> terminal slip form.
 DEFAULT_PAYMENT_METHODS = [
-    ('CASH', 'Cash'),
-     ('QR', 'QR Code'), 
-    ('GCASH', 'GCash'),
-    ('MAYA', 'Maya'),
-    ('CARD', 'Card'),
+    ('CASH', 'Cash', 'CASH', 0),
+    ('GCASH', 'GCash', 'QR', 10),
+    ('MAYA', 'Maya', 'QR', 20),
+    ('CARD', 'Card', 'CARD', 90),
 ]
+# 'QR' (generic "QR Code") is no longer provisioned: the POS now shows one QR
+# button that expands into the e-wallets above. Existing rows are left alone.
 
 
 class PaymentMethod(BusinessScopedModel):
     """A tender type a business accepts (per tenant; codes are free-form)."""
 
+    KIND_CHOICES = [('CASH', 'Cash'), ('QR', 'QR / e-wallet'), ('CARD', 'Card')]
+
     code = models.CharField(max_length=20)
     name = models.CharField(max_length=50)
+    kind = models.CharField(max_length=4, choices=KIND_CHOICES, default='CASH')
+    # QR methods: the owner uploads (and can replace) the QR the customer scans.
+    qr_image = models.ImageField(upload_to='payment_qr/', blank=True, null=True)
+    account_name = models.CharField(max_length=100, blank=True)
+    account_number = models.CharField(max_length=50, blank=True)
+    instructions = models.CharField(max_length=200, blank=True)
+    sort_order = models.PositiveSmallIntegerField(default=50)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         app_label = 'api'
         unique_together = ('business', 'code')
-        ordering = ['name']
+        ordering = ['sort_order', 'name']
 
     def __str__(self):
         return f'{self.name} ({self.code})'
@@ -46,10 +58,16 @@ class PaymentMethod(BusinessScopedModel):
     @classmethod
     def ensure_defaults(cls, business):
         """Idempotently provision the default tenders for ``business``."""
-        for code, name in DEFAULT_PAYMENT_METHODS:
-            cls.objects.get_or_create(
-                business=business, code=code, defaults={'name': name},
+        for code, name, kind, order in DEFAULT_PAYMENT_METHODS:
+            method, created = cls.objects.get_or_create(
+                business=business, code=code,
+                defaults={'name': name, 'kind': kind, 'sort_order': order},
             )
+            # Rows created before `kind` existed all default to CASH: classify
+            # them once, here, instead of in a data migration.
+            if not created and kind != 'CASH' and method.kind == 'CASH':
+                method.kind, method.sort_order = kind, order
+                method.save(update_fields=['kind', 'sort_order'])
 
     @classmethod
     def resolve(cls, business, reference):
@@ -163,4 +181,3 @@ class Payment(BusinessScopedModel):
 
     def __str__(self):
         return f'{self.method_id} {self.amount} on txn {self.transaction_id}'
-

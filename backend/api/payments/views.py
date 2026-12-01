@@ -2,6 +2,7 @@
 
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from api.access.context import ensure_business_context
@@ -18,11 +19,32 @@ from api.views import AuditLogMixin
 
 
 class PaymentMethodViewSet(ScopedQuerysetMixin, AuditLogMixin, viewsets.ModelViewSet):
-    """Tender types this business accepts (CASH/GCASH/MAYA/CARD by default)."""
+    """Tender types this business accepts (Cash / GCash / Maya / Card + any QR the owner adds).
+
+    The owner uploads or replaces a QR with PATCH multipart/form-data
+    (field ``qr_image``); the REST settings only enable JSONParser globally,
+    so the parsers are declared here.
+    """
 
     queryset = PaymentMethod.objects.all()
     serializer_class = PaymentMethodSerializer
     permission_classes = [RoleBasedPermission]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        ensure_business_context(self.request)
+        business = getattr(self.request, "business", None)
+        if business is not None:
+            PaymentMethod.ensure_defaults(business)  # classifies legacy rows too
+        qs = super().get_queryset()
+        # Till screens only need what can be charged; the settings screen asks for ?all=1.
+        if self.action == "list" and not self.request.query_params.get("all"):
+            qs = qs.filter(is_active=True)
+        return qs
+
+    def get_serializer_context(self):
+        # request in context => ImageField returns an absolute URL
+        return {**super().get_serializer_context(), "request": self.request}
 
 
 class PaymentViewSet(ScopedQuerysetMixin, viewsets.ReadOnlyModelViewSet):

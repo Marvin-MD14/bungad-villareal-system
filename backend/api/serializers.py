@@ -86,6 +86,11 @@ class UserProfileSerializer(serializers.ModelSerializer):
         'Staff': 'STAFF',
     }
 
+    def validate_password(self, value):
+        if len(value) < 8:
+            raise serializers.ValidationError('Password must be at least 8 characters.')
+        return value
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         grant = (
@@ -187,7 +192,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         user_data = validated_data.pop('user', {})
         password = validated_data.pop('password', None)
         initial = self.initial_data
-        username = (initial.get('username') or '').strip() or self._derive_username(initial)
+        username = (initial.get('username') or '').strip().lower() or self._derive_username(initial)
         if User.objects.filter(username=username).exists():
             raise serializers.ValidationError({'username': 'That username is already in use.'})
         if not password:
@@ -557,6 +562,12 @@ class AttendanceSerializer(serializers.ModelSerializer):
     def validate_branch(self, branch):
         return assert_branch_in_active_business(branch, self.context.get('request'))
 
+    def validate(self, attrs):
+        time_in = attrs.get('time_in', getattr(self.instance, 'time_in', None))
+        time_out = attrs.get('time_out', getattr(self.instance, 'time_out', None))
+        if time_in and time_out and time_out < time_in:
+            raise serializers.ValidationError({'time_out': 'Time out cannot be before time in.'})
+        return attrs
 
 
 class CustomerFeedbackSerializer(serializers.ModelSerializer):

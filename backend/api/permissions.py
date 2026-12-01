@@ -431,6 +431,9 @@ UI_CAPABILITY_PROBES = {
     'catalog_manage': 'Item:create',
     'users': 'UserProfile:list',
     'user_manage': 'UserProfile:create',
+    # Staff attendance logs + management (Owner / Superadmin / managers). Cashier and
+    # Staff pass Attendance:list but never :report, so they only get self-service.
+    'attendance': 'Attendance:report',
     # "Administration" means running the operation. A probe like Branch:list or
     # Attendance:list is useless here — a cashier passes both, so the nav would
     # offer Administration to the front desk. Reading the receipt ledger is
@@ -492,6 +495,7 @@ CAPABILITY_GUIDE = {
     'catalog_manage': {'label': None, 'verb': 'add and edit catalog items'},
     'users': {'label': 'User Profiling', 'verb': 'see the staff directory'},
     'user_manage': {'label': None, 'verb': 'add and manage staff accounts'},
+    'attendance': {'label': 'Attendance', 'verb': 'see staff time in/out and manage attendance logs'},
     'administration': {'label': 'Administration', 'verb': 'run business administration'},
     'audit': {'label': 'Audit Logs', 'verb': 'read the security audit trail'},
     'documentation': {'label': 'Documentation', 'verb': None},
@@ -500,7 +504,7 @@ CAPABILITY_GUIDE = {
 # Nav order the guide lists pages in — mirrors the SPA sidebar, not alphabetical.
 GUIDE_NAV_ORDER = [
     'dashboard', 'sales', 'clients', 'customer_rewards', 'gift_certificates', 'administration',
-    'users', 'rooms', 'inventory', 'audit', 'documentation', 'catalog',
+    'users', 'attendance', 'rooms', 'inventory', 'audit', 'documentation', 'catalog',
 ]
 
 # Tab the role should land on after sign-in + how its scope is phrased.
