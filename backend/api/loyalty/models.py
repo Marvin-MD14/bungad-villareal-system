@@ -9,6 +9,16 @@ Two corrections over the old design (see Compare_System_backend.md §7/§8):
   ledger every point movement must pass through; ``ClientProfile.loyalty_points``
   stays as a *cached* balance that is always derived from a ledger row, so a
   balance can be audited and rebuilt from history.
+
+NOTE ON ``Meta.app_label``
+-------------------------
+Earlier versions of this file set ``app_label = 'api'`` in each ``Meta`` (a
+leftover from the pre-refactor monolith). That told Django to register these
+models under the ``api`` app instead of ``api.loyalty``, which left
+``apps.all_models['loyalty']`` empty and broke any lazy reference such as
+``sender='loyalty.LoyaltyTransaction'`` in signals with ``signals.E001``.
+Django derives the correct label automatically from the containing app, so
+the override must NOT be reintroduced.
 """
 
 from django.contrib.auth.models import User
@@ -35,7 +45,8 @@ class LoyaltyProgram(BusinessScopedModel):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        app_label = 'api'
+        # NOTE: no ``app_label`` — Django registers this under the ``loyalty``
+        # app that physically contains the file. See module docstring.
         unique_together = ('business',)
         verbose_name_plural = 'Loyalty programs'
 
@@ -89,7 +100,7 @@ class LoyaltyTransaction(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        app_label = 'api'
+        # NOTE: no ``app_label`` — see module docstring / LoyaltyProgram.Meta.
         ordering = ['-created_at', '-id']
         indexes = [
             models.Index(fields=['customer', 'created_at']),

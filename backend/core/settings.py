@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     'api.loyalty',     # loyalty programs + customer rewards
     'api.payments',    # payments, cashier shifts, till reconciliation
     'api.sales',       # sales services / checkout orchestration
+    'api.notifications',
 ]
 
 MIDDLEWARE = [

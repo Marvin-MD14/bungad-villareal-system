@@ -52,7 +52,7 @@ from api.loyalty.views import (  # noqa: E402
 )
 
 router = DefaultRouter()
-
+from api.reports.views import dashboard_metrics
 # ============================================================
 # PRODUCT MANAGEMENT
 # ------------------------------------------------------------
@@ -186,4 +186,5 @@ urlpatterns = [
 
     # Router URLs
     path('', include(router.urls)),
+      path('dashboard/metrics/', dashboard_metrics, name='dashboard-metrics'), 
 ]
