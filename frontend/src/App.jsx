@@ -12,6 +12,9 @@ import BusinessContextBadge from './components/BusinessContextBadge';
 import LandingPage from './components/LandingPage';
 import EmployeePortal from './components/EmployeePortal';
 import AttendanceManagement from './components/AttendanceManagement';
+import NotificationBell from './components/NotificationBell';
+import NotificationsPage from './components/NotificationsPage';
+import { useNotifications } from './utils/useNotifications';
 import {
   normalizeRole, homeForRole, landingAfterLogin, canVisit,
   loginPathFor, isPortalLoginPath, portalForLoginPath,
@@ -356,6 +359,8 @@ function RadialMetric({ label, value, display, color, isDarkMode }) {
 
 // ============ SIDEBAR COMPONENT ============
 function Sidebar({ sidebarCollapsed, setActiveTab, activeTab, currentUserRole, isDarkMode, toggleDarkMode, onLogout, onOpenEmployeePortal, capabilitiesTick: _tick }) {
+  const { unread } = useNotifications(); // ✅ IDINAGDAG: unread count para sa badge
+
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: <Activity size={16} /> },
     { id: 'sales', label: 'Sales & POS', icon: <CreditCard size={16} /> },
@@ -423,6 +428,25 @@ function Sidebar({ sidebarCollapsed, setActiveTab, activeTab, currentUserRole, i
               {!sidebarCollapsed && <span>{item.label}</span>}
             </button>
           ))}
+
+          {/* ✅ IDINAGDAG: Notification sidebar button with badge */}
+          <button
+            onClick={() => setActiveTab('notifications_page')}
+            className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center' : 'space-x-3'} px-4 py-2.5 text-xs font-semibold uppercase tracking-wider rounded-xl transition-all duration-200 ${
+              activeTab === 'notifications_page'
+                ? 'bg-gradient-to-r from-purple-600 to-purple-700 text-white shadow-lg shadow-purple-600/30'
+                : `${isDarkMode ? 'text-purple-300 hover:text-white hover:bg-purple-800/30' : 'text-purple-300 hover:text-white hover:bg-purple-800/50'}`
+            }`}
+          >
+            <Bell size={16} />
+            {!sidebarCollapsed && <span className="flex-1 text-left">Notifications</span>}
+            {!sidebarCollapsed && unread > 0 && (
+              <span className="ml-auto bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
+          </button>
+
           {onOpenEmployeePortal && (
             <button
               onClick={onOpenEmployeePortal}
@@ -527,6 +551,7 @@ export default function App() {
       users: 'User Management', attendance: 'Attendance', rooms: 'Room Status', inventory: 'Inventory',
       audit_controls: 'Audit Logs',
       catalog_availability: 'Availability Matrix', reports: 'Reports',
+      notifications_page: 'Notifications',
     };
     const page = pageLabels[activeTab] || 'Dashboard';
     const biz = activeBusinessName ? ` - ${activeBusinessName}` : '';
@@ -557,6 +582,7 @@ export default function App() {
       activeTab === 'audit_controls' ? 'audit'
       : activeTab === 'reports' ? 'sales'
       : activeTab === 'catalog_availability' ? 'catalog'
+      : activeTab === 'notifications_page' ? 'dashboard'
       : activeTab;
     // The standalone POS (/pos) pins the 'sales' tab itself; skipping it here
     // stops the two effects from flip-flopping while capabilities are loading.
@@ -1881,6 +1907,7 @@ export default function App() {
                   {activeTab === 'inventory' && "Product & Sales Stock Registry"}
                   {activeTab === 'audit_controls' && "Security Exception Records"}
                   {activeTab === 'catalog_availability' && "Catalog Availability Matrix"}
+                  {activeTab === 'notifications_page' && "Notifications"}
                 </h2>
                 <BusinessContextBadge businessName={activeBusinessName} businessSlug={storedBusiness} isDarkMode={isDarkMode} />
               </div>
@@ -1942,27 +1969,8 @@ export default function App() {
 
                 <div className={`h-5 w-px ${isDarkMode ? 'bg-purple-800' : 'bg-purple-200'}`}></div>
 
-                <div className="relative">
-                  <button onClick={() => setShowNotifDropdown(!showNotifDropdown)} className={`p-2 border ${isDarkMode ? 'border-purple-800 hover:bg-purple-900/40 text-purple-300' : 'border-purple-200 hover:bg-purple-50 text-purple-700'} rounded-xl relative transition-all`}>
-                    <Bell size={15} />
-                    <span className="absolute -top-1 -right-1 bg-gradient-to-r from-purple-700 to-purple-900 text-white font-bold text-[8px] w-4 h-4 flex items-center justify-center rounded-full shadow-md">{systemNotifications.length}</span>
-                  </button>
-
-                  {showNotifDropdown && (
-                    <div className={`absolute right-0 mt-2 w-72 ${isDarkMode ? 'bg-slate-800 border-purple-800' : 'bg-white border-purple-200'} border rounded-xl shadow-xl p-2 z-50 space-y-1`}>
-                      <div className={`px-2 py-1 border-b ${isDarkMode ? 'border-purple-800' : 'border-purple-100'} flex justify-between items-center`}>
-                        <span className={`text-[10px] font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-400'} uppercase`}>Notifications</span>
-                        <button onClick={() => setShowNotifDropdown(false)} className="text-[10px] text-purple-700">Dismiss</button>
-                      </div>
-                      {systemNotifications.map(n => (
-                        <div key={n.id} className={`p-2 rounded-lg text-xs flex items-start gap-2 ${isDarkMode ? 'hover:bg-slate-700' : 'hover:bg-purple-50'}`}>
-                          <span className={`w-1.5 h-1.5 mt-1.5 rounded-full shrink-0 ${n.type === 'alert' ? 'bg-orange-500' : n.type === 'success' ? 'bg-lime-500' : 'bg-purple-500'}`}></span>
-                          <p className={`font-medium leading-snug ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>{n.text}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                {/* ✅ PINALITAN: dating static notification bell -> live NotificationBell */}
+                <NotificationBell isDarkMode={isDarkMode} setActiveTab={setActiveTab} />
               </div>
             </header>
           )}
@@ -2011,6 +2019,11 @@ export default function App() {
 
             {activeTab === 'administration' && canAccess(currentUserRole, 'administration') && (
               <AdministrationPage isDarkMode={isDarkMode} activeBusinessName={activeBusinessName} activeBusinessSlug={activeBusiness} isCompanyWideUser={isCompanyWide} />
+            )}
+
+            {/* ✅ BAGONG NOTIFICATIONS PAGE */}
+            {activeTab === 'notifications_page' && (
+              <NotificationsPage isDarkMode={isDarkMode} onBack={() => setActiveTab('dashboard')} />
             )}
 
             {/* ============================================================
