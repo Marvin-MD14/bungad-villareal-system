@@ -15,6 +15,12 @@ SSH access with `sudo`, and a Git repository containing this project. Replace
 `YOUR_GIT_REPOSITORY_URL` with the repository clone URL. Do not put passwords
 or access tokens in that URL.
 
+If Coolify is installed on the same VPS, its proxy also uses ports `80` and
+`443`. This guide uses standalone Nginx instead, so stop Coolify's proxy before
+starting Nginx; Coolify-managed app domains will be unavailable while that
+proxy is stopped. Gunicorn uses loopback port `8001` here to avoid Coolify's
+default host port `8000`.
+
 > **Existing data:** These steps create a new SQLite database on the VPS. They
 > do not transfer data from the SQLite database on your development computer.
 > If that database contains records you need, make and verify a separate data
@@ -78,7 +84,7 @@ sudo ufw status
 sudo ufw enable
 ```
 
-Do **not** open port `8000` (Gunicorn) to the internet.
+Do **not** open port `8001` (Gunicorn) to the internet.
 
 ## 3. Install system packages
 
@@ -281,7 +287,7 @@ User=www-data
 Group=www-data
 WorkingDirectory=/srv/villarealpos/app/backend
 EnvironmentFile=/srv/villarealpos/app/backend/.env
-ExecStart=/srv/villarealpos/app/backend/venv/bin/gunicorn core.wsgi:application --bind 127.0.0.1:8000 --workers 1 --timeout 120 --access-logfile - --error-logfile -
+ExecStart=/srv/villarealpos/app/backend/venv/bin/gunicorn core.wsgi:application --bind 127.0.0.1:8001 --workers 1 --timeout 120 --access-logfile - --error-logfile -
 Restart=on-failure
 RestartSec=5
 PrivateTmp=true
@@ -303,8 +309,8 @@ Check the local health and readiness endpoints. Readiness should report the
 configured SQLite backend:
 
 ```bash
-curl -i http://127.0.0.1:8000/healthz
-curl -i http://127.0.0.1:8000/readyz
+curl -i http://127.0.0.1:8001/healthz
+curl -i http://127.0.0.1:8001/readyz
 ```
 
 To inspect application logs:
@@ -335,7 +341,7 @@ server {
     client_max_body_size 10m;
 
     location /api/ {
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:8001;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -343,7 +349,7 @@ server {
     }
 
     location /admin/ {
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:8001;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -399,7 +405,7 @@ add its route in that API URL configuration; the `/api/` prefix is already
 provided by `core/urls.py`.
 
 The Nginx configuration above forwards requests beginning with `/api/` and
-`/admin/` to Gunicorn on `127.0.0.1:8000`. Keep both `location` blocks in place.
+`/admin/` to Gunicorn on `127.0.0.1:8001`. Keep both `location` blocks in place.
 The Django service must be running, and Step 10's `collectstatic` command
 provides the static files used by the admin page. The admin account is created
 with `createsuperuser` in Step 10.
@@ -460,7 +466,7 @@ sudo systemctl is-active villarealpos
 curl -I https://villarealpos.com/
 curl -I https://www.villarealpos.com/
 curl -i https://villarealpos.com/api/
-curl -i http://127.0.0.1:8000/readyz
+curl -i http://127.0.0.1:8001/readyz
 ```
 
 Expected results:
@@ -623,7 +629,7 @@ Check service health and logs after each update:
 ```bash
 sudo systemctl status villarealpos --no-pager
 sudo journalctl -u villarealpos -n 100 --no-pager
-curl -i http://127.0.0.1:8000/readyz
+curl -i http://127.0.0.1:8001/readyz
 ```
 
 Keep the `.env` file, SQLite database, and media uploads out of Git. Never run
