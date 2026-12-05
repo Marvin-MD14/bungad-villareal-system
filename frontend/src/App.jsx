@@ -1,5 +1,5 @@
 import { Routes, Route, Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import CrudTable from './components/CrudTable';
+import CrudTable from './components/Crudtable';
 import SalesPage from './components/SalesPage';
 import ClientsPage from './components/ClientsPage';
 import AdministrationPage from './components/AdministrationPage';
