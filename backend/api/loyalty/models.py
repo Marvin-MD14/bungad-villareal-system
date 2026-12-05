@@ -9,6 +9,10 @@ Two corrections over the old design (see Compare_System_backend.md §7/§8):
   ledger every point movement must pass through; ``ClientProfile.loyalty_points``
   stays as a *cached* balance that is always derived from a ledger row, so a
   balance can be audited and rebuilt from history.
+
+These models keep the legacy ``api`` app label so existing loyalty tables and
+migration state remain compatible. Signals use a direct model reference rather
+than a guessed dotted sender string.
 """
 
 from django.contrib.auth.models import User
