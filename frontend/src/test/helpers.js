@@ -7,6 +7,7 @@
  * those nulls rather than papering over them.
  */
 export const FIXTURES = {
+  '/clients/': [],
   '/dashboard/summary/': {
     month_sales: '12500.00',
     revenue_trend: [
@@ -37,10 +38,19 @@ export const FIXTURES = {
     },
   ],
   '/catalog/items/?item_type=PRODUCT': [
-    { id: 5, name: 'Shampoo', sku: 'SH-1', category_name: 'Cosmetics', selling_price: '250.00' },
+    { id: 5, name: 'Shampoo', sku: 'SH-1', category_name: 'Cosmetics', selling_price: '250.00', tracks_stock: true, min_stock: 5 },
+    { id: 6, name: 'Conditioner', sku: 'CN-1', category_name: 'Cosmetics', selling_price: '180.00', tracks_stock: true, min_stock: 3 },
   ],
   '/catalog/inventory/': [
-    { id: 1, branch: 1, item: 5, stock_qty: 12 },
+    { id: 1, branch: 1, item: 5, stock_qty: 3 },
+    { id: 2, branch: 1, item: 6, stock_qty: 0 },
+  ],
+  '/notifications/customer_alerts/': [
+    { customer_id: 21, customer_name: 'Ana Lim', reward_count: 2 },
+  ],
+  '/notifications/activity_alerts/': [
+    { id: 'new-customer-21', text: 'New customer: Ana Lim.', type: 'info' },
+    { id: 'loyalty-44', text: 'Ana Lim earned 1 loyalty point.', type: 'info' },
   ],
   // NOTE: no `value` key — AuditLog has no money field, and rendering one is
   // exactly the crash that reached the user.
@@ -112,7 +122,7 @@ export function seedSignedInUser(overrides = {}) {
   };
   localStorage.setItem('authToken', 'test-token');
   localStorage.setItem('authUser', JSON.stringify(user));
-  localStorage.setItem('authBusinesses', JSON.stringify([{ slug: 'spa-biz', name: 'Spa Biz' }]));
+  localStorage.setItem('authBusinesses', JSON.stringify([{ id: 1, slug: 'spa-biz', name: 'Spa Biz' }]));
   localStorage.setItem('activeBusiness', 'spa-biz');
   return user;
 }

@@ -73,10 +73,10 @@ export function splitReceipt(receipt) {
   });
 }
 
-function Sheet({ receipt, part, skip, feedbackCode, rewardText, showPayment }) {
+function Sheet({ receipt, part, skip, printLast, feedbackCode, rewardText, showPayment }) {
   const txn = receipt.transaction || {};
   return (
-    <div className={`receipt-sheet p-6 font-mono text-sm text-slate-800 ${skip ? 'skip-print' : ''}`}>
+    <div className={`receipt-sheet p-6 font-mono text-sm text-slate-800 ${skip ? 'skip-print' : ''} ${printLast ? 'receipt-sheet-last' : ''}`}>
       <div className="text-center border-b-2 border-dashed pb-3 mb-3">
         <img
           src="/logo.png"
@@ -221,11 +221,14 @@ export default function ReceiptModal({ receipt, onClose }) {
     <div className="receipt-portal fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
       <style>{`
         @media print {
+          @page { margin: 0; }
           body > *:not(.receipt-portal) { display: none !important; }
-          .receipt-portal { position: static !important; background: none !important; backdrop-filter: none !important; padding: 0 !important; display: block !important; }
-          .receipt-scroll { max-height: none !important; overflow: visible !important; box-shadow: none !important; border-radius: 0 !important; max-width: 80mm !important; margin: 0 auto !important; }
-          .receipt-sheet { break-after: page; }
-          .receipt-sheet:last-of-type { break-after: auto; }
+          .receipt-portal { position: static !important; width: 58mm !important; background: none !important; backdrop-filter: none !important; padding: 0 !important; display: block !important; }
+          .receipt-scroll { box-sizing: border-box !important; width: 58mm !important; max-height: none !important; overflow: visible !important; box-shadow: none !important; border-radius: 0 !important; max-width: 58mm !important; margin: 0 auto !important; }
+          .receipt-sheet { box-sizing: border-box !important; width: 58mm !important; padding: 2mm 5mm !important; }
+          .receipt-sheet .flex.justify-between { gap: 2mm; }
+          .receipt-sheet .flex.justify-between > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+          .receipt-sheet:not(.receipt-sheet-last) { break-after: page; }
           .receipt-sheet.skip-print, .no-print { display: none !important; }
         }
       `}</style>
@@ -243,6 +246,7 @@ export default function ReceiptModal({ receipt, onClose }) {
               receipt={receipt}
               part={part}
               skip={printIdx !== null && printIdx !== idx}
+              printLast={printIdx === null ? idx === parts.length - 1 : idx === printIdx}
               feedbackCode={feedbackCode}
               rewardText={rewardText}
               showPayment={idx === parts.length - 1}

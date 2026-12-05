@@ -80,7 +80,7 @@ ROLE_ACTIONS = {
         'CustomerReward:by_customer', 'CustomerTier:by_customer',
         'RewardClaim:list', 'RewardClaim:retrieve',
         # --- Cashier notifications + customer auto-detection ---
-        'Notification:customer_alerts',
+        'Notification:customer_alerts', 'Notification:activity_alerts',
         'CustomerDetection:detect',
         # --- Payments, shifts, loyalty config/ledger (priority modules) ---
         'PaymentMethod:list', 'PaymentMethod:retrieve',

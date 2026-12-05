@@ -33,6 +33,7 @@ from .models import (
 from .catalog.models import BusinessItem, Category, InventoryLevel, Item
 from .business.models import Business
 from .company.models import Company
+from .loyalty.models import LoyaltyTransaction
 from .sales.services import checkout as sales_checkout, receive_stock, void_sale
 from .access.context import ensure_business_context
 from .access.models import (
@@ -2060,11 +2061,10 @@ class NotificationViewSet(viewsets.ViewSet):
     )
     @action(detail=False, methods=['get'])
     def customer_alerts(self, request):
-        """Get notifications for cashier about customers with rewards.
+        """Get notifications for customers with available rewards.
 
-        Customers are company-level (§3.2), so the list is not branch-filtered;
-        what *is* checked is that the caller may act at all — a grant-less
-        account gets an empty list instead of a company-wide one.
+        Customer and reward data belongs to a business. A business-scoped
+        account must never receive another business's customer alerts.
         """
         ensure_business_context(request)
         if (
@@ -2075,9 +2075,10 @@ class NotificationViewSet(viewsets.ViewSet):
             return Response([])
 
         # Get customers with available rewards
-        customers_with_rewards = ClientProfile.objects.filter(
-            rewards__status='AVAILABLE'
-        ).distinct()[:20]
+        customers = ClientProfile.objects.filter(rewards__status='AVAILABLE')
+        if request.business is not None:
+            customers = customers.filter(business=request.business)
+        customers_with_rewards = customers.distinct()[:20]
 
         alerts = []
         for customer in customers_with_rewards:
@@ -2087,6 +2088,65 @@ class NotificationViewSet(viewsets.ViewSet):
             alerts.append(alert)
 
         return Response(alerts)
+
+    @extend_schema(
+        responses={200: drf_serializers.ListField(child=drf_serializers.DictField())},
+        summary='Recent customer and loyalty activity alerts',
+        description='Returns customer creation and loyalty ledger activity from the last 24 hours.',
+        tags=['Notifications'],
+    )
+    @action(detail=False, methods=['get'])
+    def activity_alerts(self, request):
+        ensure_business_context(request)
+        if (
+            not request.user.is_superuser
+            and getattr(request, 'access', None) is None
+            and not getattr(request, 'company_wide', False)
+        ):
+            return Response([])
+
+        since = timezone.now() - timedelta(hours=24)
+        customers = ClientProfile.objects.filter(created_at__gte=since)
+        ledger = LoyaltyTransaction.objects.filter(created_at__gte=since)
+        if request.business is not None:
+            customers = customers.filter(business=request.business)
+            ledger = ledger.filter(business=request.business)
+
+        events = [
+            {
+                'id': f'new-customer-{customer.id}',
+                'text': f'New customer: {customer.full_name}.',
+                'type': 'info',
+                'created_at': customer.created_at,
+                '_sort_at': customer.created_at,
+            }
+            for customer in customers.order_by('-created_at')[:10]
+        ]
+        verb_by_type = {
+            'EARN': 'earned',
+            'REDEEM': 'redeemed',
+            'ADJUST': 'had a loyalty adjustment of',
+            'EXPIRE': 'had points expire:',
+        }
+        for entry in ledger.select_related('customer').order_by('-created_at')[:10]:
+            points = abs(entry.points).normalize()
+            points_text = f'{points:f}'
+            point_label = 'loyalty point' if points == 1 else 'loyalty points'
+            verb = verb_by_type.get(entry.entry_type, 'had a loyalty transaction of')
+            points_value = f'{entry.points:+f}' if entry.entry_type == 'ADJUST' else points_text
+            events.append({
+                'id': f'loyalty-{entry.id}',
+                'text': f'{entry.customer.full_name} {verb} {points_value} {point_label}.',
+                'type': 'info',
+                'created_at': entry.created_at,
+                '_sort_at': entry.created_at,
+            })
+
+        events.sort(key=lambda event: event['_sort_at'], reverse=True)
+        return Response([
+            {key: value for key, value in event.items() if key != '_sort_at'}
+            for event in events[:20]
+        ])
 
 
 # ============================================================

@@ -1,0 +1,63 @@
+SYSTEM CHANGE SUMMARY
+Bungad & Villareal Management System
+
+This file summarizes changes and checks completed in this project, based on the
+work carried out in this session and the recorded project history.
+
+APPLICATION FIXES AND CHECKS
+
+- Updated logout handling to revoke authentication tokens.
+- Guarded QR payment confirmation when no merchant QR image is configured.
+  The application displays the uploaded static merchant QR; dynamic,
+  per-cart payment QR generation still requires a payment-provider integration.
+- Updated receipt print styling for 58 mm thermal paper.
+- Added dashboard notifications for recent customers and loyalty transactions,
+  with business-scoped data and periodic refresh.
+- Corrected business scoping for available reward notifications and added the
+  required permission for the activity endpoint.
+- Corrected an administration test fixture's missing business ID.
+- Split frontend vendor/chart chunks to reduce oversized production bundles.
+- Simulated selected POS, role, portal, and dashboard flows.
+
+DEPLOYMENT DOCUMENTATION AND CONFIGURATION
+
+- Created DEPLOY_COOLIFY.md with Coolify Control Panel deployment instructions.
+- Updated DEPLOY_UBUNTU_VPS.md for a single-server SQLite deployment instead of
+  PostgreSQL.
+- Documented persistent database/media storage and backup requirements, and
+  SQLite's limited write concurrency.
+- Updated DNS guidance: use a CNAME for www or an A record, not conflicting
+  records at the same name.
+- Replaced the UFW "Nginx Full" profile command with explicit TCP port 80 and
+  443 rules, which work before Nginx is installed.
+- Updated README.md to describe SQLite as the default database and PostgreSQL
+  as optional through DATABASE_URL.
+- Enabled the backend SQLite database ignore rule in .gitignore.
+
+VALIDATION RECORDED
+
+- Frontend tests: 25 passed.
+- Focused backend tests for checkout, loyalty, and RBAC: 34 passed.
+- Production frontend build completed without the earlier oversized-chunk
+  warning.
+- A manager dashboard/API smoke test returned HTTP 200; logout completed.
+- The deployment guide DNS and firewall edits were documentation changes and
+  were not applied to a live VPS as part of this work.
+
+KNOWN LIMITATIONS / NOT VERIFIED
+
+- No PostgreSQL server was provisioned. The local project uses SQLite unless
+  DATABASE_URL is configured.
+- The deployment guides have not been verified by completing a live Coolify or
+  VPS deployment.
+- Coolify deployment still needs persistent SQLite storage and separate
+  configuration to serve Django /static/ and /media/ files.
+- SQLite is not intended for multiple backend replicas or heavy simultaneous
+  POS writes.
+- Physical receipt printing on the XP-58H has not been tested.
+- Live payment processing was not tested; no payment-provider account was
+  available. The merchant must upload the real static QR image.
+- No live sale or new customer record was created during simulation.
+
+For detailed deployment steps and current prerequisites, see
+DEPLOY_COOLIFY.md and DEPLOY_UBUNTU_VPS.md.

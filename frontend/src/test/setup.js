@@ -1,21 +1,24 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
+import React from 'react'
 import { afterEach, vi } from 'vitest'
+
+globalThis.React = React
 
 // jsdom implements neither of these, and App.jsx / recharts call both during
 // layout. Without them every chart test dies on an unrelated TypeError.
-global.ResizeObserver = class {
+globalThis.ResizeObserver = class {
   observe() {}
   unobserve() {}
   disconnect() {}
 }
-if (!global.SVGElement.prototype.getBBox) {
-  global.SVGElement.prototype.getBBox = () => ({
+if (!globalThis.SVGElement.prototype.getBBox) {
+  globalThis.SVGElement.prototype.getBBox = () => ({
     x: 0, y: 0, width: 0, height: 0,
   })
 }
-if (!global.IntersectionObserver) {
-  global.IntersectionObserver = class {
+if (!globalThis.IntersectionObserver) {
+  globalThis.IntersectionObserver = class {
     observe() {}
     unobserve() {}
     disconnect() {}

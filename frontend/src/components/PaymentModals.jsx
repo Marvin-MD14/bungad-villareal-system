@@ -119,7 +119,7 @@ export function QrPaymentModal({ isOpen, method, amount, onClose, onConfirm, isD
             className={`flex-1 py-2.5 rounded-xl text-xs font-bold border ${input}`}>
             Cancel
           </button>
-          <button type="submit" disabled={reference.trim().length < 4 || !(Number(amount) > 0)}
+          <button type="submit" disabled={!hasQr || reference.trim().length < 4 || !(Number(amount) > 0)}
             className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-emerald-500 to-green-600 disabled:opacity-40 flex items-center justify-center gap-1.5">
             <CheckCircle2 size={14} /> Payment received
           </button>

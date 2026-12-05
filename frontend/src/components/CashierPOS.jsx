@@ -1056,6 +1056,14 @@ export default function CashierPOS({
       }
 
       setShowReceipt(true);
+      const pointsEarned = Number(res.data.points_earned || 0);
+      if (finalCustomerId && pointsEarned > 0) {
+        notify(
+          'success',
+          'Rewards earned',
+          `${customerName || res.data.customer_name || 'Customer'} earned ${pointsEarned} points.`,
+        );
+      }
       saleKeyRef.current = '';
 
       setCart([]); setDiscount('0'); setAmountPaid(''); setCustomerId(''); setDiscountRemarks(''); setAppliedFeedback(null); setFeedbackCode(''); setAppliedGift(null); setGiftSerial('');

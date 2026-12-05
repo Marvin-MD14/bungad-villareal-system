@@ -826,7 +826,7 @@ function PortalLogin({ portal, onLoginSuccess }) {
         return;
       }
       onLoginSuccess(data);
-    } catch (err) {
+    } catch {
       setLoginError('Cannot connect to server. Please make sure the backend is running.');
     } finally {
       setBusy(false);

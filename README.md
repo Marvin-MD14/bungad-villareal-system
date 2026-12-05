@@ -5,7 +5,7 @@ loyalty and staff-management system with a single catalog and centralized access
 
 * **Backend:** Django 5.1 + Django REST Framework (token & session auth, OpenAPI via drf-spectacular)
 * **Frontend:** React 19 + Vite 8 + Tailwind 4
-* **Database:** SQLite for local development (PostgreSQL recommended for production)
+* **Database:** SQLite by default and in the deployment guides; PostgreSQL is optional via `DATABASE_URL`
 
 ## Documentation
 

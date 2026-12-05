@@ -690,6 +690,8 @@ export default function App() {
 
   const [staffList, setStaffList] = useState([]);
   const [inventoryList, setInventoryList] = useState([]);
+  const [customerRewardAlerts, setCustomerRewardAlerts] = useState([]);
+  const [recentActivityAlerts, setRecentActivityAlerts] = useState([]);
   const [catalogCategories, setCatalogCategories] = useState([]);  // from /catalog/categories/
   const [catalogServices, setCatalogServices] = useState([]);      // from /catalog/items/?item_type=SERVICE
   const [auditLogs, setAuditLogs] = useState([]);
@@ -721,13 +723,31 @@ export default function App() {
   ];
 
   const lowStockItemsCount = inventoryList.filter(item => item.quantity <= 5).length;
+  const trackedInventory = inventoryList.filter(item => item.tracksStock);
+  const outOfStockItems = trackedInventory.filter(item => item.quantity <= 0);
+  const lowStockItems = trackedInventory.filter(
+    item => item.minStock > 0 && item.quantity > 0 && item.quantity <= item.minStock,
+  );
   const occupiedRoomsCount = roomsState.filter(r => r.isOccupied).length;   // ✅ BAGO
   const totalSales = Number(dashboard.month_sales || 0);
 
+  const stockAlert = (items, label, id) => {
+    if (!items.length) return [];
+    const names = items.slice(0, 3).map(item => item.name).join(', ');
+    const remaining = items.length > 3 ? `, and ${items.length - 3} more` : '';
+    return [{ id, text: `${label}: ${names}${remaining}.`, type: 'alert' }];
+  };
+
   const systemNotifications = [
-    ...(lowStockItemsCount > 0 ? [{ id: 'notif-1', text: `⚠️ Warning: ${lowStockItemsCount} items are low in stock.`, type: 'alert' }] : []),
-    ...(occupiedRoomsCount > 0 ? [{ id: 'notif-2', text: `🟢 Activity: ${occupiedRoomsCount} treatment rooms are active.`, type: 'info' }] : []),
-    { id: 'notif-3', text: '✅ Database sync status: Operational.', type: 'success' }
+    ...recentActivityAlerts,
+    ...stockAlert(outOfStockItems, 'Out of stock', 'out-of-stock'),
+    ...stockAlert(lowStockItems, 'Low stock', 'low-stock'),
+    ...customerRewardAlerts.map((customer) => ({
+      id: `customer-rewards-${customer.customer_id || customer.customer_name}`,
+      text: `${customer.customer_name} has ${customer.reward_count} available reward${customer.reward_count === 1 ? '' : 's'}.`,
+      type: 'info',
+    })),
+    ...(occupiedRoomsCount > 0 ? [{ id: 'active-rooms', text: `${occupiedRoomsCount} treatment rooms are active.`, type: 'info' }] : []),
   ];
 
   // ============ ✅ LIVE ROOM TIMER — compute base sa start_time + duration_minutes ============
@@ -780,13 +800,14 @@ export default function App() {
 
   const loadDashboardExtras = async () => {
     try {
-      const [hourRes, prodRes, payRes, tierRes, branchRes, custRes] = await Promise.allSettled([
+      const [hourRes, prodRes, payRes, tierRes, branchRes, custRes, rewardAlertsRes] = await Promise.allSettled([
         api.get('/dashboard/sales_by_hour/'),
         api.get('/dashboard/top_products/'),
         api.get('/dashboard/payment_split/'),
         api.get('/dashboard/tier_distribution/'),
         api.get('/dashboard/branch_sales/'),
         api.get('/dashboard/customer_split/'),
+        api.get('/notifications/customer_alerts/'),
       ]);
       const pick = (res) => (res.status === 'fulfilled' ? res.value.data : []);
       setSalesByHour(pick(hourRes) || []);
@@ -800,13 +821,57 @@ export default function App() {
       } else {
         setCustomerSplit({ new: 0, returning: 0 });
       }
+      const rewardAlerts = pick(rewardAlertsRes);
+      setCustomerRewardAlerts(Array.isArray(rewardAlerts) ? rewardAlerts : []);
     } catch (e) {
       console.warn('Dashboard extras failed:', e);
     }
   };
 
   useEffect(() => {
-    if (!isLoggedIn) return undefined;
+    const path = location.pathname;
+    const isStandalonePortal = (
+      path === '/' ||
+      path === '/pos' ||
+      path.startsWith('/pos/') ||
+      path.startsWith('/employee-portal') ||
+      isPortalLoginPath(path)
+    );
+    if (!isLoggedIn || isStandalonePortal || !canAccess(currentUserRole, 'customer_rewards')) {
+      setRecentActivityAlerts([]);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const loadActivityAlerts = async () => {
+      try {
+        const response = await api.get('/notifications/activity_alerts/');
+        if (!cancelled) {
+          setRecentActivityAlerts(Array.isArray(response.data) ? response.data : []);
+        }
+      } catch (error) {
+        if (!cancelled) console.warn('Recent activity alerts failed:', error);
+      }
+    };
+
+    loadActivityAlerts();
+    const interval = setInterval(loadActivityAlerts, 60000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isLoggedIn, currentUserRole, capabilitiesTick, location.pathname]);
+
+  useEffect(() => {
+    const path = location.pathname;
+    const isStandalonePortal = (
+      path === '/' ||
+      path === '/pos' ||
+      path.startsWith('/pos/') ||
+      path.startsWith('/employee-portal') ||
+      isPortalLoginPath(path)
+    );
+    if (!isLoggedIn || isStandalonePortal) return undefined;
     let cancelled = false;
 
     const val = (settled) => {
@@ -910,6 +975,8 @@ export default function App() {
             name: item.name,
             category: item.category_name || '',
             quantity: stockByItem[item.id] || 0,
+            minStock: Number(item.min_stock || 0),
+            tracksStock: Boolean(item.tracks_stock),
             price: Number(item.selling_price || 0),
             sku: item.sku || '',
           })),
@@ -988,7 +1055,7 @@ export default function App() {
 
     load();
     return () => { cancelled = true; };
-  }, [isLoggedIn, storedBusiness]);
+  }, [isLoggedIn, storedBusiness, location.pathname]);
 
   // ============ LOGIN HANDLER ============
   const handleLogin = async (e) => {
@@ -1073,6 +1140,13 @@ export default function App() {
 
   const handleLogout = async () => {
     await exitBrowserFullScreen();
+    if (localStorage.getItem('authToken')) {
+      try {
+        await api.post('/auth/logout/');
+      } catch (error) {
+        console.error('Failed to revoke the current device token during logout:', error);
+      }
+    }
     localStorage.removeItem('authToken');
     localStorage.removeItem('authUser');
     localStorage.removeItem('loginPortal');
@@ -1943,7 +2017,7 @@ export default function App() {
                 <div className={`h-5 w-px ${isDarkMode ? 'bg-purple-800' : 'bg-purple-200'}`}></div>
 
                 <div className="relative">
-                  <button onClick={() => setShowNotifDropdown(!showNotifDropdown)} className={`p-2 border ${isDarkMode ? 'border-purple-800 hover:bg-purple-900/40 text-purple-300' : 'border-purple-200 hover:bg-purple-50 text-purple-700'} rounded-xl relative transition-all`}>
+                  <button aria-label="Notifications" onClick={() => setShowNotifDropdown(!showNotifDropdown)} className={`p-2 border ${isDarkMode ? 'border-purple-800 hover:bg-purple-900/40 text-purple-300' : 'border-purple-200 hover:bg-purple-50 text-purple-700'} rounded-xl relative transition-all`}>
                     <Bell size={15} />
                     <span className="absolute -top-1 -right-1 bg-gradient-to-r from-purple-700 to-purple-900 text-white font-bold text-[8px] w-4 h-4 flex items-center justify-center rounded-full shadow-md">{systemNotifications.length}</span>
                   </button>
@@ -1960,6 +2034,9 @@ export default function App() {
                           <p className={`font-medium leading-snug ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>{n.text}</p>
                         </div>
                       ))}
+                      {systemNotifications.length === 0 && (
+                        <p className="p-3 text-center text-xs text-slate-500">No current notifications.</p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2118,7 +2195,7 @@ export default function App() {
                     className="lg:col-span-2"
                   >
                     <div className="h-72">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 400, height: 240 }}>
                         <ComposedChart data={revenueTrend}>
                           <defs>
                             <linearGradient id="salesGrad" x1="0" y1="0" x2="0" y2="1">
@@ -2153,7 +2230,7 @@ export default function App() {
                     ) : (
                       <>
                         <div className="h-52">
-                          <ResponsiveContainer width="100%" height="100%">
+                          <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 400, height: 240 }}>
                             <PieChart>
                               <Pie
                                 data={paymentSplit}
@@ -2201,7 +2278,7 @@ export default function App() {
                     isDarkMode={isDarkMode}
                   >
                     <div className="h-64">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 400, height: 240 }}>
                         <BarChart data={popularServices} layout="vertical" margin={{ left: 100 }}>
                           <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#334155' : '#f1f5f9'} />
                           <XAxis type="number" fontSize={11} stroke={isDarkMode ? '#64748b' : '#94a3b8'} />
@@ -2233,7 +2310,7 @@ export default function App() {
                       <p className="text-xs text-center text-slate-400 py-24 italic">No product sales yet.</p>
                     ) : (
                       <div className="h-64">
-                        <ResponsiveContainer width="100%" height="100%">
+                        <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 400, height: 240 }}>
                           <BarChart data={topProducts} layout="vertical" margin={{ left: 100 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#334155' : '#f1f5f9'} />
                             <XAxis type="number" fontSize={11} stroke={isDarkMode ? '#64748b' : '#94a3b8'} />
@@ -2269,7 +2346,7 @@ export default function App() {
                       <p className="text-xs text-center text-slate-400 py-24 italic">No hourly data yet.</p>
                     ) : (
                       <div className="h-64">
-                        <ResponsiveContainer width="100%" height="100%">
+                        <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 400, height: 240 }}>
                           <BarChart data={salesByHour}>
                             <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#334155' : '#f1f5f9'} />
                             <XAxis dataKey="label" fontSize={10} stroke={isDarkMode ? '#64748b' : '#94a3b8'} interval={1} />
@@ -2352,7 +2429,7 @@ export default function App() {
                       <p className="text-xs text-center text-slate-400 py-20 italic">No branch data yet.</p>
                     ) : (
                       <div className="h-56">
-                        <ResponsiveContainer width="100%" height="100%">
+                        <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 400, height: 240 }}>
                           <BarChart data={branchSales}>
                             <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? '#334155' : '#f1f5f9'} />
                             <XAxis dataKey="branch" fontSize={10} stroke={isDarkMode ? '#64748b' : '#94a3b8'} />
@@ -2379,7 +2456,7 @@ export default function App() {
                     isDarkMode={isDarkMode}
                   >
                     <div className="h-56">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 400, height: 240 }}>
                         <PieChart>
                           <Pie
                             data={tierDistribution}
@@ -2459,7 +2536,7 @@ export default function App() {
                     isDarkMode={isDarkMode}
                   >
                     <div className="h-48">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 400, height: 240 }}>
                         <PieChart>
                           <Pie
                             data={[
@@ -2496,7 +2573,7 @@ export default function App() {
                     isDarkMode={isDarkMode}
                   >
                     <div className="h-48">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 400, height: 240 }}>
                         <PieChart>
                           <Pie
                             data={productDistribution}
@@ -3010,7 +3087,7 @@ export default function App() {
                         };
 
                         return (
-                          <tr key={item.id} className={isDarkMode ? 'hover:bg-slate-700/50' : 'hover:bg-purple-50/30'} transition-colors>
+                          <tr key={item.id} className={`${isDarkMode ? 'hover:bg-slate-700/50' : 'hover:bg-purple-50/30'} transition-colors`}>
                             <td className={`py-3 px-4 font-semibold ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>{item.name}</td>
                             <td className="py-3 px-4">
                               <span className={`text-xs ${isDarkMode ? 'bg-slate-700 text-slate-300' : 'bg-purple-100 text-purple-700'} px-2 py-1 rounded-full`}>{item.category}</span>
@@ -3109,7 +3186,7 @@ export default function App() {
                     </thead>
                     <tbody className={`divide-y ${isDarkMode ? 'divide-slate-700' : 'divide-purple-100'}`}>
                       {paginatedAudits.map((log) => (
-                        <tr key={log.id} className={isDarkMode ? 'hover:bg-slate-700/50' : 'hover:bg-purple-50/30'} transition-colors>
+                        <tr key={log.id} className={`${isDarkMode ? 'hover:bg-slate-700/50' : 'hover:bg-purple-50/30'} transition-colors`}>
                           <td className={`py-3 px-4 font-mono ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>{log.time}</td>
                           <td className="py-3 px-4">
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${log.type === 'VOID' ? 'bg-red-50 text-red-600 border border-red-100' : 'bg-purple-50 text-purple-700 border border-purple-100'}`}>
@@ -3162,6 +3239,7 @@ export default function App() {
                 <CrudTable key="products" title="Products" apiEndpoint="catalog/items?item_type=PRODUCT" columns={['Category', 'Product', 'Price']} isDarkMode={isDarkMode} readOnly={!canAccess(currentUserRole, 'catalog_manage')} />
                 : <AccessDenied />
               } />
+              <Route path="*" element={null} />
             </Routes>
 
           </div>

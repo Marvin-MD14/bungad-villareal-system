@@ -5,8 +5,8 @@
  * point of this file is that `npm test` now fails when any of them returns.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import React from 'react'
-import { render, screen, waitFor, cleanup } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { act, render, screen, waitFor, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const mock = vi.hoisted(() => ({ calls: [] }))
@@ -17,6 +17,7 @@ vi.mock('axios', async () => {
     if (url === '/auth/login/') {
       return { data: { token: 't', user: { username: 'demo_superadmin', role: 'Superadmin', is_superuser: true } } }
     }
+    if (url === '/auth/logout/') return { data: { detail: 'Logged out successfully.' } }
     if (url in FIXTURES) return { data: FIXTURES[url] }
     return Promise.reject(Object.assign(new Error('Not found'), { response: { status: 404, data: { detail: 'Not found.' } } }))
   })
@@ -35,35 +36,40 @@ vi.mock('sweetalert2', () => ({ default: { fire: vi.fn() }, __esModule: true }))
 vi.mock('recharts', () => ({
   ResponsiveContainer: ({ children }) => <div>{children}</div>,
   LineChart: () => null, Line: () => null, XAxis: () => null, YAxis: () => null,
-  CartesianGrid: () => null, Tooltip: () => null, Legend: () => null,
+  CartesianGrid: () => null, Tooltip: () => null, Legend: () => null, Area: () => null,
   BarChart: () => null, Bar: () => null, Cell: () => null,
   PieChart: () => null, Pie: () => null,
+  ComposedChart: () => null,
 }))
 
 import App from '../App.jsx'
 import { FIXTURES, seedSignedInUser } from './helpers.js'
+import { canVisit } from '../utils/portals.js'
 
-// App renders its own <BrowserRouter>, so the route is set through the URL
-// rather than by nesting a second router (React Router forbids that).
-const renderApp = (route = '/') => {
-  window.history.pushState({}, '', route)
-  return render(<App />)
-}
+// App expects the router supplied by main.jsx.
+const renderApp = (route = '/') => render(
+  <MemoryRouter initialEntries={[route]}>
+    <App />
+  </MemoryRouter>,
+)
 
 beforeEach(() => { mock.calls.length = 0; localStorage.clear() })
 afterEach(() => cleanup())
 
 describe('App shell', () => {
   it('renders the login screen when there is no session', () => {
-    renderApp()
-    expect(screen.getByRole('combobox')).toBeTruthy()
+    renderApp('/login')
+    expect(screen.getByRole('heading', { name: 'Employee Login' })).toBeTruthy()
     expect(screen.queryByText(/Security Audit Log Records/i)).toBeNull()
   })
 
-  it('does not crash with no stored business context', () => {
+  it('does not crash with no stored business context', async () => {
     seedSignedInUser()
     localStorage.removeItem('activeBusiness')
-    expect(() => renderApp()).not.toThrow()
+    await act(async () => {
+      expect(() => renderApp('/admin')).not.toThrow()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
   })
 })
 
@@ -86,9 +92,9 @@ describe('every page mounts without crashing', () => {
     it(`renders ${description} (${label})`, async () => {
       seedSignedInUser()
       const user = userEvent.setup()
-      renderApp('/')
-      const nav = await screen.findByText(label)
-      expect(() => user.click(nav)).not.toThrow()
+      renderApp('/admin')
+      const navMatches = await screen.findAllByText(label)
+      await user.click(navMatches[0])
       await waitFor(() => expect(mock.calls.length).toBeGreaterThan(0))
     })
   }
@@ -98,8 +104,8 @@ describe('the audit page renders real audit rows', () => {
   // The shell's pages are selected by internal tab state, not by URL, so the
   // only honest way in is to click the nav item a user would click.
   const openAuditTab = async (user) => {
-    renderApp('/')
-    await user.click(await screen.findByText('Audit Logs'))
+    renderApp('/admin')
+    await user.click((await screen.findAllByText('Audit Logs'))[0])
   }
 
   it('shows the request reference, never a money value', async () => {
@@ -125,55 +131,63 @@ describe('the audit page renders real audit rows', () => {
   })
 })
 
-describe('the demo account picker never points at a missing key', () => {
-  it('pre-fills a real account on first render', () => {
-    renderApp()
-    // The crash was DEMO_ACCOUNTS.Superadmin -> undefined -> .username.
-    const selected = screen.getByRole('combobox').querySelector('option:checked')
-    expect(selected).toBeTruthy()
-    expect(selected.textContent).not.toMatch(/undefined/i)
+describe('portal login pages', () => {
+  it('shows only admin credentials on the admin portal', () => {
+    renderApp('/admin/login')
+    expect(screen.getByRole('heading', { name: 'Superadmin Workspace' })).toBeTruthy()
+    expect(screen.getByDisplayValue('demo_superadmin')).toBeTruthy()
   })
 
-  it('every option resolves to credentials', async () => {
+  it('shows only cashier credentials on the cashier portal', () => {
+    renderApp('/cashierportal/login')
+    expect(screen.getByRole('heading', { name: 'Cashier Portal' })).toBeTruthy()
+    expect(screen.getByDisplayValue('demo_cashier')).toBeTruthy()
+  })
+
+  it('keeps cashier routes limited to their assigned portals', () => {
+    localStorage.setItem('loginPortal', 'cashier')
+    expect(canVisit('CASHIER', '/pos')).toBe(true)
+    expect(canVisit('CASHIER', '/admin')).toBe(false)
+    expect(canVisit('STAFF', '/pos')).toBe(false)
+    localStorage.setItem('loginPortal', 'main')
+    expect(canVisit('CASHIER', '/pos')).toBe(false)
+    expect(canVisit('CASHIER', '/employee-portal')).toBe(true)
+  })
+
+  it('does not request dashboard data from the employee portal', async () => {
+    seedSignedInUser({ role: 'Staff', role_code: 'STAFF' })
+    renderApp('/employee-portal')
+
+    await waitFor(() => {
+      expect(mock.calls.some((call) => call.url === '/attendance/my_records/')).toBe(true)
+    })
+    const dashboardRequests = mock.calls.filter((call) =>
+      call.url.startsWith('/dashboard/') ||
+      call.url === '/user-profiles/' ||
+      call.url === '/catalog/inventory/' ||
+      call.url === '/audit-logs/',
+    )
+    expect(dashboardRequests).toHaveLength(0)
+  })
+
+  it('revokes the device token when logging out', async () => {
+    seedSignedInUser({ role: 'Staff', role_code: 'STAFF' })
     const user = userEvent.setup()
-    renderApp()
-    const picker = screen.getByRole('combobox')
-    const options = [...picker.querySelectorAll('option')]
-    expect(options.length).toBeGreaterThan(0)
-    for (const option of options) {
-      await user.selectOptions(picker, option.value)
-      expect(document.querySelector('input[type="text"]').value).not.toBe('')
-    }
-  })
-})
+    renderApp('/employee-portal')
 
-describe('the role guide tells each login what it gets', () => {
-  it('previews the selected demo role on the login screen', async () => {
-    const user = userEvent.setup()
-    renderApp()
-    // The default node is Superadmin; the card arrives with /auth/role-guide/.
-    expect(await screen.findByText(/Superadmin — what you get/i)).toBeTruthy()
-    expect(screen.queryByText(/Cashier — what you get/i)).toBeNull()
-    await user.selectOptions(screen.getByRole('combobox'), 'Cashier')
-    expect(await screen.findByText(/Cashier — what you get/i)).toBeTruthy()
-    expect(screen.getByText(/ring up sales/i)).toBeTruthy()
-    // The span and its parent <p> both contain the phrase, so match the exact label.
-    expect(screen.getByText('Where you should be:')).toBeTruthy()
-  })
+    await user.click(await screen.findByRole('button', { name: 'Logout' }))
 
-  it('shows the signed-in account its own My access panel', async () => {
-    seedSignedInUser({ role: 'Cashier', role_code: 'CASHIER' })
-    renderApp('/')
-    expect(await screen.findByText(/My access — Cashier/i)).toBeTruthy()
-    expect(screen.getByText(/Go to Sales & POS/i)).toBeTruthy()
-    expect(mock.calls.some((c) => c.url === '/auth/role-guide/')).toBe(true)
+    await waitFor(() => {
+      expect(mock.calls).toContainEqual({ method: 'post', url: '/auth/logout/' })
+      expect(localStorage.getItem('authToken')).toBeNull()
+    })
   })
 })
 
 describe('data is loaded from the API, not hardcoded', () => {
   it('requests the real endpoints on sign-in', async () => {
     seedSignedInUser()
-    renderApp('/')
+    renderApp('/admin')
     await waitFor(() => {
       const urls = mock.calls.map((c) => c.url)
       expect(urls).toContain('/dashboard/summary/')
@@ -182,9 +196,26 @@ describe('data is loaded from the API, not hardcoded', () => {
     })
   })
 
+  describe('live notifications', () => {
+    it('shows stock and customer reward alerts from current data', async () => {
+      seedSignedInUser()
+      const user = userEvent.setup()
+      renderApp('/admin')
+
+      await user.click(await screen.findByRole('button', { name: 'Notifications' }))
+      await waitFor(() => {
+        expect(screen.getByText('Out of stock: Conditioner.')).toBeTruthy()
+        expect(screen.getByText('Low stock: Shampoo.')).toBeTruthy()
+        expect(screen.getByText('Ana Lim has 2 available rewards.')).toBeTruthy()
+        expect(screen.getByText('New customer: Ana Lim.')).toBeTruthy()
+        expect(screen.getByText('Ana Lim earned 1 loyalty point.')).toBeTruthy()
+      })
+    })
+  })
+
   it('never calls the catalog routes retired in Phase 5', async () => {
     seedSignedInUser()
-    renderApp('/')
+    renderApp('/admin')
     await waitFor(() => expect(mock.calls.length).toBeGreaterThan(0))
     const urls = mock.calls.map((c) => c.url)
     expect(urls.some((u) => u.includes('/products/') || u.includes('/vss-services/'))).toBe(false)

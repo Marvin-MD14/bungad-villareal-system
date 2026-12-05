@@ -18,6 +18,32 @@ export default defineConfig({
     host: '0.0.0.0',  // Same for vite preview (production preview mode)
     port: 4173,
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'charts',
+              test: /[\\/]node_modules[\\/]recharts[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'react-vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router-dom|scheduler)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'vendor',
+              test: /[\\/]node_modules[\\/]/,
+              minSize: 40000,
+              maxSize: 450000,
+            },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

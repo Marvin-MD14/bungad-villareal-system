@@ -7,10 +7,12 @@ Business.owner, and the single-active-OWNER guarantee.
 """
 
 from decimal import Decimal
+from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction as db_transaction
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from api.access.models import UserAccess
@@ -18,7 +20,7 @@ from api.access.serializers import UserAccessSerializer
 from api.business.models import Business, BusinessType
 from api.catalog.models import Category, Item
 from api.loyalty.models import LoyaltyProgram, LoyaltyTransaction
-from api.models import Branch, ClientProfile, DailySales, Transaction
+from api.models import Branch, ClientProfile, CustomerReward, DailySales, Transaction
 from api.numbering import DocumentSequence
 from api.payments.models import CashierShift, Payment, PaymentMethod
 from api.sales.services import checkout, void_sale
@@ -61,6 +63,96 @@ class PriorityBase(TestCase):
         }
         kwargs.update(overrides)
         return checkout(**kwargs)
+
+
+class NotificationActivityTests(PriorityBase):
+    def setUp(self):
+        super().setUp()
+        UserAccess.objects.create(
+            user=self.cashier,
+            role='CASHIER',
+            business=self.business,
+            is_primary=True,
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.cashier)
+
+    def test_activity_alerts_include_recent_business_customer_and_loyalty_events_only(self):
+        old_customer = ClientProfile.objects.create(
+            first_name='Old', last_name='Customer', business=self.business,
+        )
+        ClientProfile.objects.filter(pk=old_customer.pk).update(
+            created_at=timezone.now() - timedelta(days=2),
+        )
+        expired_entry = LoyaltyTransaction.objects.create(
+            business=self.business,
+            customer=old_customer,
+            entry_type='EARN',
+            points=Decimal('3.00'),
+            balance_after=Decimal('3.00'),
+        )
+        LoyaltyTransaction.objects.filter(pk=expired_entry.pk).update(
+            created_at=timezone.now() - timedelta(days=2),
+        )
+
+        other_business = make_business('notification-other')
+        other_customer = ClientProfile.objects.create(
+            first_name='Other', last_name='Business', business=other_business,
+        )
+        LoyaltyTransaction.objects.create(
+            business=other_business,
+            customer=other_customer,
+            entry_type='EARN',
+            points=Decimal('2.00'),
+            balance_after=Decimal('2.00'),
+        )
+        LoyaltyTransaction.objects.create(
+            business=self.business,
+            customer=self.customer,
+            branch=self.branch,
+            entry_type='EARN',
+            points=Decimal('1.00'),
+            balance_after=Decimal('1.00'),
+        )
+
+        response = self.api.get(
+            '/api/notifications/activity_alerts/',
+            HTTP_X_BUSINESS=self.business.slug,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        texts = [event['text'] for event in response.data]
+        self.assertEqual(texts, [
+            'Ana Lim earned 1 loyalty point.',
+            'New customer: Ana Lim.',
+        ])
+
+    def test_available_reward_alerts_are_limited_to_the_active_business(self):
+        CustomerReward.objects.create(
+            customer=self.customer,
+            reward_type='POINTS',
+            title='Welcome reward',
+        )
+        other_business = make_business('notification-rewards-other')
+        other_customer = ClientProfile.objects.create(
+            first_name='Other', last_name='Business', business=other_business,
+        )
+        CustomerReward.objects.create(
+            customer=other_customer,
+            reward_type='POINTS',
+            title='Other reward',
+        )
+
+        response = self.api.get(
+            '/api/notifications/customer_alerts/',
+            HTTP_X_BUSINESS=self.business.slug,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [alert['customer_name'] for alert in response.data],
+            ['Ana Lim'],
+        )
 
 
 class DocumentSequenceTests(PriorityBase):

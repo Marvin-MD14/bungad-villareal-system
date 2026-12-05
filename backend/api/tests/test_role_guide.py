@@ -40,7 +40,7 @@ class RoleGuideTests(TestCase):
     def test_cashier_guide_points_at_the_register(self):
         guide = role_guide_for('CASHIER')
         self.assertIn('Sales & POS', guide['sees'])
-        self.assertIn('Room Status', guide['sees'])
+        self.assertNotIn('Room Status', guide['sees'])
         self.assertNotIn('Administration', guide['sees'])
         self.assertNotIn('Audit Logs', guide['sees'])
         self.assertEqual(guide['lands_on'], 'sales')
